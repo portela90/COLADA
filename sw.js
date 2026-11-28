@@ -2,7 +2,7 @@
 // - Páginas: primero la red (siempre la versión nueva); si no hay red, la copia guardada.
 // - Letras, iconos y librerías: la copia guardada (y se actualiza por detrás).
 // - Los datos (Supabase) no pasan por aquí: los guarda offline.js.
-const CACHE = "mapri-app-v8";
+const CACHE = "mapri-app-v9";
 const BASE = [
   "./", "index.html", "almacen.html", "inicio.html", "errlog.js", "offline.js", "graficos.js", "manifest.json",
   "icon-180.png", "icon-192.png", "icon-512.png", "almacen.webmanifest", "alm-180.png", "alm-192.png", "alm-512.png",

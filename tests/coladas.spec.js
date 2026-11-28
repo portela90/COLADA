@@ -1260,15 +1260,38 @@ test.describe('En el móvil (pantalla táctil)', () => {
     await page.locator('.stk-t', { hasText: 'Recuento diario' }).first().click(); await page.waitForTimeout(400);
     await expect(page.locator('nav#tabs')).toBeVisible(); await expect(page.locator('.ronda-volver')).toBeVisible();
     const casilla = page.locator('[id="rdc-l3"]');
-    await casilla.focus(); await page.waitForTimeout(700);
+    await casilla.focus(); await page.waitForTimeout(300);
+    // sale el teclado: la parte visible de la pantalla encoge
+    await page.setViewportSize({ width: 390, height: 300 }); await page.waitForTimeout(700);
     await expect(page.locator('nav#tabs')).toBeHidden(); await expect(page.locator('.ronda-volver')).toBeHidden();
     expect(await page.locator('.rd-bar').evaluate(n => getComputedStyle(n).position)).toBe('static');
     // la casilla queda a la vista y nada la tapa
     const tapa = await casilla.evaluate(n => { const r = n.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && (e === n || n.contains(e)); });
     expect(tapa).toBe(true);
     // al salir de la casilla vuelve todo
-    await casilla.blur(); await page.waitForTimeout(500);
+    await casilla.blur(); await page.setViewportSize({ width: 390, height: 500 }); await page.waitForTimeout(500);
     await expect(page.locator('nav#tabs')).toBeVisible(); await expect(page.locator('.ronda-volver')).toBeVisible();
+    expect(err).toEqual([]);
+  });
+  test('La barra de abajo vuelve aunque el móvil no avise: casilla que desaparece (entrar, guardar) o teclado cerrado sin salir', async ({ page }) => {
+    const err = await vigila(page);
+    await page.goto(url); await page.waitForTimeout(900);
+    const nav = page.locator('nav#tabs');
+    // sin teclado (solo la casilla elegida) la barra sigue
+    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'pw'; i.type = 'password'; document.body.appendChild(i); i.focus(); }); await page.waitForTimeout(600);
+    await expect(nav).toBeVisible();
+    // con teclado se esconde; al desaparecer la casilla (como al entrar con la contraseña) vuelve aunque no haya aviso de salida
+    await page.setViewportSize({ width: 390, height: 300 }); await page.waitForTimeout(600);
+    await expect(nav).toBeHidden();
+    await page.evaluate(() => document.getElementById('pw').remove()); await page.setViewportSize({ width: 390, height: 500 }); await page.waitForTimeout(1500);
+    await expect(nav).toBeVisible();
+    // teclado cerrado (atrás del móvil) con la casilla todavía elegida: vuelve
+    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'q'; document.body.appendChild(i); i.focus(); });
+    await page.setViewportSize({ width: 390, height: 300 }); await page.waitForTimeout(600);
+    await expect(nav).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 500 }); await page.waitForTimeout(600);
+    await expect(nav).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('q');
     expect(err).toEqual([]);
   });
 });
