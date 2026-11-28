@@ -21,7 +21,7 @@
     L.forEach(x=>{const it=nodo("button","campana-it "+(x.niv||"info"));it.type="button";
       it.appendChild(nodo("span","campana-p"));const tx=nodo("span","campana-tx");tx.appendChild(nodo("b",null,x.t));if(x.d)tx.appendChild(nodo("small",null,x.d));it.appendChild(tx);
       it.appendChild(nodo("span","campana-fl","›"));
-      it.onclick=()=>{cerrar();try{if(x.fn)x.fn();else if(x.href)location.href=x.href;}catch(e){}};box.appendChild(it);});}
+      it.onclick=()=>{if(!x.fn&&x.href&&window.navSale)window.navSale();cerrar();try{if(x.fn)x.fn();else if(x.href)location.href=x.href;}catch(e){}};box.appendChild(it);});}
   function cerrar(){if(pan){pan.remove();pan=null;}document.removeEventListener("keydown",esc);}
   function esc(e){if(e.key==="Escape")cerrar();}
   function abrir(){if(pan){cerrar();return;}

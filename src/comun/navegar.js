@@ -13,6 +13,12 @@
 
   /* ---------- 1. atrás del móvil ---------- */
   let ign=0,nId=0;const arriba=()=>{try{return history.state&&history.state.nv;}catch(e){return null;}};
+  /* ¿se está yendo a otra página? (menú «Ir a Almacén», campana…: cierran su ventana y cambian de página).
+     Entonces no se da el paso atrás del historial, porque cancelaría el viaje y se quedaría en esta app. */
+  let saliendo=0;const marcaSalida=()=>{saliendo=Date.now();};const seVa=()=>saliendo&&Date.now()-saliendo<3000;
+  window.navSale=marcaSalida;addEventListener("beforeunload",marcaSalida);addEventListener("pagehide",marcaSalida);addEventListener("pageshow",()=>{saliendo=0;});
+  try{if(window.navigation)navigation.addEventListener("navigate",e=>{if(e.hashChange||e.navigationType==="traverse"||e.downloadRequest)return;
+    try{const u=new URL(e.destination.url);if(/^https?:|^file:/.test(u.protocol)&&(u.pathname!==location.pathname||u.search!==location.search))marcaSalida();}catch(_){}});}catch(e){}
   const esOv=x=>x&&x.nodeType===1&&x.parentNode===document.body&&x.matches(".ficha-ov,.dlg-ov,.ov,.nv-ov,.bus-ov,.rc-ov")&&!x.matches(".lightbox");
   function cerrarOv(x){if(x._cerrar){x._cerrar();return;}
     const bs=[...x.querySelectorAll("button")];
@@ -25,7 +31,8 @@
     pon.forEach(x=>{try{let m=0;for(const o of document.body.children){if(o===x)break;if(esOv(o))m=Math.max(m,+getComputedStyle(o).zIndex||0);}
       if((+getComputedStyle(x).zIndex||0)<=m)x.style.zIndex=String(m+1);}catch(e){}});
     try{if(quitoTop&&pon.length){const x=pon.shift();x._nvId=++nId;history.replaceState({nv:x._nvId},"");}
-      else if(quitoTop){ign++;history.back();}
+      /* se cerró la de arriba: se quita su paso del historial, un poco después, para saber antes si se va a otra página */
+      else if(quitoTop){setTimeout(()=>{if(seVa()||arriba()!==top)return;ign++;history.back();},250);}
       pon.forEach(x=>{x._nvId=++nId;history.pushState({nv:x._nvId},"");});}catch(e){}});
   window.addEventListener("popstate",()=>{if(ign>0){ign--;return;}
     const L=[...document.body.children].filter(x=>x._nvId);const x=L.pop();if(x){x._nvId=null;cerrarOv(x);}});

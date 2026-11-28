@@ -87,10 +87,10 @@ function ponUsuario(){const hd=document.querySelector("header");if(!hd||document
   if(yo.consulta)av.before(h("span",{class:"solo-c",title:SOLO_MSG,text:"Solo consulta",style:"align-self:center;flex:none;font-size:12px;font-weight:600;padding:4px 8px;border-radius:6px;background:var(--info-bg,#E1F4FF);color:var(--info,#0064D9);white-space:nowrap"}));}
 function menuUsuario(){const APP=window.APP_ID||(P?"almacen":"colada");
   const box=h("div",{class:"dlg",role:"dialog"}),ov=h("div",{class:"dlg-ov",onclick:e=>{if(e.target===ov)ov.remove();}},[box]);
-  const fila=(t,sub,fn)=>h("button",{type:"button",class:"usr-fila",onclick:()=>{ov.remove();fn();}},[h("b",{text:t}),sub?h("small",{text:sub}):null]);
+  const fila=(t,sub,fn,sale)=>h("button",{type:"button",class:"usr-fila",onclick:()=>{if(sale&&window.navSale)window.navSale();ov.remove();fn();}},[h("b",{text:t}),sub?h("small",{text:sub}):null]);
   box.appendChild(h("h3",{text:yo.nombre||yo.email||""}));
   [["inicio","inicio.html","Inicio","Resumen de todo en mosaicos"],["colada","./","Coladas","Stock y consumo de aluminio"],["almacen","almacen.html","Almacén","Consumibles, pistones y ejes"],["iny","almacen.html?t=iny","Inyectoras","Fichas de las máquinas"]].filter(x=>x[0]!==APP&&!(APP==="almacen"&&x[0]==="iny")&&!(window.SIN_COLADAS&&x[0]==="colada"))
-    .forEach(([k,u,t,s])=>box.appendChild(fila("Ir a "+t,s,()=>{location.href=u;})));
+    .forEach(([k,u,t,s])=>box.appendChild(fila("Ir a "+t,s,()=>{location.href=u;},true)));
   if(P==="alm_")box.appendChild(fila("Avisos al móvil","Bajo mínimo, pedidos retrasados y ejes en cuarentena",panelAvisos));
   if(!yo.consulta)box.appendChild(fila("Historial y deshacer","Últimos cambios, con opción de deshacerlos",panelHist));
   box.appendChild(fila("Mi usuario","Mis datos, usuarios y cerrar sesión",panelUsuario));
