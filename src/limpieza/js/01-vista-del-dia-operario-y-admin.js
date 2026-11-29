@@ -86,8 +86,8 @@ function vOperario(v,box,prog,f,R,Df,Af,re){
     el("div",{class:"prog-b",role:"progressbar","aria-valuenow":String(pct),"aria-valuemin":"0","aria-valuemax":"100"},el("i",{style:"width:"+pct+"%"}))]));
   /* el trabajo que toca */
   if(cola.length){const o=cola[0];
-    box.appendChild(el("div",{class:"card ahora"},[el("div",{class:"ahk",text:o.estado==="en_curso"?"Estás con":"Siguiente trabajo"}),tarjeta(o,re)]));}
-  else box.appendChild(el("div",{class:"card ahora vacio"},[el("div",{class:"ahk",text:"Siguiente trabajo"}),el("div",{class:"empty",text:tot?"Has terminado tus trabajos de hoy.":"Hoy no tienes trabajos asignados."}),
+    box.appendChild(el("div",{class:"card ahora"},[el("div",{class:"ahk",text:o.estado==="en_curso"?"Estás con":"Ahora toca"}),tarjeta(o,re)]));}
+  else box.appendChild(el("div",{class:"card ahora vacio"},[el("div",{class:"ahk",text:"Ahora toca"}),el("div",{class:"empty",text:tot?"Has terminado tus trabajos de hoy.":"Hoy no tienes trabajos asignados."}),
     el("p",{class:"hint",style:"padding:0 16px 14px;text-align:center",text:"Si haces algo más, apúntalo con «Abrir trabajo»."})]));
   /* después */
   const resto=cola.slice(1);

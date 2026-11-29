@@ -22,7 +22,7 @@ async function activarAvisos(){
 async function bloqueAvisos(v){if(ls.get("limp.avisos.no")===hoyISO())return;
   let falta=false;try{falta=!pushPosible()?esIOS&&!instalada():(Notification.permission!=="granted"||!(await subActual()));}catch(e){}
   if(!falta)return;
-  v.appendChild(el("div",{class:"avisos-on"},[el("span",{class:"ic",text:""}),el("div",{style:"flex:1"},[el("b",{text:"Activa los avisos"}),el("small",{text:"Te llegará un aviso al móvil cuando te pongan un trabajo nuevo o te quede algo por hacer."})]),
+  v.appendChild(el("div",{class:"avisos-on"},[el("span",{class:"ic",text:""}),el("div",{style:"flex:1"},[el("b",{text:"Activa los avisos para enterarte de trabajos nuevos"}),el("small",{text:"Te llegará un aviso al móvil cuando te pongan un trabajo nuevo o te quede algo por hacer."})]),
     el("div",{class:"col"},[el("button",{class:"btn peq",text:"Activar",onclick:activarAvisos}),el("button",{class:"btn sec peq",text:"Ahora no",onclick:()=>{ls.set("limp.avisos.no",hoyISO());pinta();}})])]));}
 /* ---------- WhatsApp: el mensaje sale escrito, tú solo pulsas enviar ---------- */
 const APP_URL="https://portela90.github.io/COLADA/limpieza.html";

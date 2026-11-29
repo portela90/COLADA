@@ -188,6 +188,8 @@ function respuestasPet(PE){const p=PE.find(x=>(x.estado==="si"||x.estado==="no")
 function bloquePeticiones(box,PE,re){box.textContent="";if(!PE.length)return;const pend=PE.filter(p=>p.estado==="pendiente"),resto=PE.filter(p=>p.estado!=="pendiente");
   if(pend.length)box.appendChild(el("div",{class:"card",style:"border-color:var(--warn)"},[el("div",{class:"hd"},el("h2",{text:"Piden quedarse ("+pend.length+")"})),el("div",{class:"bd"},pend.map(p=>filaPet(p,re)))]));
   if(resto.length)box.appendChild(el("details",{class:"card"},[el("summary",{class:"hd",style:"cursor:pointer"},el("h2",{text:"Peticiones respondidas hoy ("+resto.length+")"})),el("div",{class:"bd"},resto.map(p=>filaPet(p,re)))]));}
+/* placa con el código de la máquina (F4…F67) si el título lo lleva; las F51 en adelante son de la Nave 2 */
+function placaDe(o){const m=/\bF(\d{1,2})\b/.exec(o.titulo||"");if(!m)return null;const n=+m[1];if(n<4||n>67)return null;return el("span",{class:"placa"+(n>=50?" n2":""),"aria-hidden":"true",text:"F"+n});}
 function tarjeta(o,re){const [et,ec]=EST[o.estado]||["?",""];const admin=esAdm();
   const quien=quienTxt(o);const sinCubrir=(o.cubre||[]).some(c=>!c.sustituto);
   const acc=[];
@@ -219,7 +221,7 @@ function tarjeta(o,re){const [et,ec]=EST[o.estado]||["?",""];const admin=esAdm()
     acc.filter(b=>/^Fotos|^Editar|^Asignar|^Quitar|^Corregir|^Tiempo/.test(b.textContent)).forEach(b=>f.push(b));
     if(!puede&&(o.estado==="pendiente"||o.estado==="en_curso")&&!sinAsignar(o))f.unshift(el("span",{class:"hint",style:"align-self:center;margin:0",text:"Lo marca "+((o.nombres||[]).map(n=>n.split(" ")[0]).join(", ")||"quien lo tenga")}));
     acc.length=0;acc.push(...f);}
-  return el("div",{class:"ot"+(o.estado==="en_curso"?" curso":"")},[el("button",{class:"tit",onclick:()=>{detalle(o);avisoJornada(o,re);}},[el("span",{class:"t",text:o.titulo}),el("span",{class:"pill "+ec,text:et}),el("span",{class:"mas","aria-hidden":"true",text:"›"})]),
+  return el("div",{class:"ot"+(o.estado==="en_curso"?" curso":"")},[el("button",{class:"tit",onclick:()=>{detalle(o);avisoJornada(o,re);}},[placaDe(o),el("span",{class:"t",text:o.titulo}),el("span",{class:"pill "+ec,text:et}),el("span",{class:"mas","aria-hidden":"true",text:"›"})]),
     o.descripcion?el("div",{class:"d",text:o.descripcion}):null,
     el("div",{class:"meta"},[pillPet(o),o.no_se_hace?el("span",{class:"pill info",title:"Quien lo tiene asignado está cubriendo a otra persona: ese día hace solo los trabajos del que falta",text:"No se hace: "+o.no_se_hace}):null,o.fecha!==S.fecha?el("span",{class:"pill bad",text:"Atrasada · "+fCorta(o.fecha)}):null,o.prioridad==="alta"?el("span",{class:"pill bad",text:"Urgente"}):null,
       sinAsignar(o)?el("span",{class:"pill warn",text:"Sin asignar"}):null,
