@@ -1,0 +1,50 @@
+/* ===== LIMPIEZA: AJUSTE SOBRIO DEL ESTILO DE PLANTA (29/11/2026) =====
+   Lo que aprobó Cristian en el lienzo «Limpieza CIE — rediseño Mi día»: los colores del estilo de planta, más apagados;
+   el botón principal en grafito; el ocre solo para «lo que toca ahora»; placa con el código de la máquina.
+   Va el ÚLTIMO y solo en Limpieza (planta.css lo comparten Almacén, Coladas e Inicio). Solo cambia el aspecto.
+   El modo oscuro se queda como en planta.css. */
+
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+
+/* ---------- colores (modo claro) ---------- */
+:root,:root[data-sec]{--bg:#EEF0F1;--surf:#FFFFFF;--surf2:#F4F5F6;--line:#D3D8DA;--line2:#E7EAEB;--btnb:#C3CACC;
+  --ink:#263034;--ink2:#46545E;--mut:#5A666A;
+  --acc:#263034;--acc2:#263034;--accb:#263034;--acc-ink:#FFFFFF;--acc-soft:#E3E7E8;
+  --ok:#3F7A5A;--ok-bg:#F1F6F3;--okbg:#F1F6F3;--warn:#8A6414;--warn-bg:#F7F0E1;--warnbg:#F7F0E1;
+  --bad:#A3423A;--bad-bg:#FBF3F2;--badbg:#FBF3F2;--info:#4F6670;--info-bg:#E9EEF0;--infobg:#E9EEF0;
+  --nav-bg:#FFFFFF;--nav-ink:#263034;--nav-mut:#5A666A;--nav-hov:#F4F5F6;
+  --ahora:#B8913A;--nave2:#4F6670;--titulo:"Barlow Condensed",Barlow,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ahora:#C9A55A;--nave2:#5E7A85;--titulo:"Barlow Condensed",Barlow,system-ui,sans-serif}}
+:root[data-theme="dark"]{--ahora:#C9A55A;--nave2:#5E7A85;--titulo:"Barlow Condensed",Barlow,system-ui,sans-serif}
+
+/* ---------- títulos con la letra estrecha ---------- */
+header h1,.pg-h,.datebar b,.prog-f b{font-family:var(--titulo)!important;font-weight:700!important;letter-spacing:0}
+header h1{font-size:22px!important}
+.prog-f b,.datebar b{font-size:20px!important}
+.card>.hd h2,.card .hd h2{font-family:var(--titulo)!important;font-weight:700!important;font-size:20px!important}
+
+/* ---------- «Ahora toca»: franja ocre arriba, etiqueta en minúsculas, botón grande ---------- */
+.ahora{border-top:8px solid var(--ahora)!important}
+.ahora .ahk{text-transform:none!important;letter-spacing:0!important;font-size:14px!important;font-weight:600!important;color:var(--mut)!important}
+.ahora .ot .t{font-family:var(--titulo);font-weight:700;font-size:26px!important;line-height:1.1}
+.ahora .btn.grande{min-height:62px!important;font-size:22px!important;font-family:var(--titulo)}
+
+/* ---------- estados: texto de color, sin cajita ni puntito ---------- */
+.pill,.pill.bad,.pill.warn,.pill.ok,.pill.info,.pill.na{background:none!important;border:0!important;padding:0!important}
+.pill:before{display:none!important}
+.pill.bad{color:var(--bad)!important}.pill.warn{color:var(--warn)!important}.pill.ok{color:var(--ok)!important}
+.pill.info,.pill.na{color:var(--info)!important}
+
+/* ---------- placa con el código de la máquina (F4…F67) ---------- */
+.placa{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;padding:3px 6px;border-radius:3px;
+  background:var(--ink);color:#fff;font-family:var(--titulo);font-weight:700;font-size:18px;line-height:1.1;align-self:flex-start}
+.placa.n2{background:var(--nave2)}
+.ahora .placa{min-width:70px;font-size:34px;padding:6px 10px}
+:root[data-theme="dark"] .placa{color:#11181D;background:#D4DCE1}:root[data-theme="dark"] .placa.n2{background:#9FB6BF}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .placa{color:#11181D;background:#D4DCE1}:root:not([data-theme="light"]) .placa.n2{background:#9FB6BF}}
+
+/* ---------- «Activa los avisos»: más discreto ---------- */
+.avisos-on{background:transparent!important;box-shadow:none!important;border:1px dashed var(--line)!important;padding:8px 10px!important}
+.avisos-on small{display:none!important}
+.avisos-on .col{display:flex!important;flex-direction:row!important;gap:6px!important}
