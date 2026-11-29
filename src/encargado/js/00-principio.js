@@ -44,6 +44,8 @@ function pintaNav(){const n=$("nav");n.hidden=false;n.textContent="";
     [["hoy","Hoy"],["inc","Incidencias"]].forEach(([k,t])=>{const act=k==="hoy"?(S.tab==="hoy"||SUB_ENC.includes(S.tab)):S.tab===k;
       const cnt=k==="inc"?S.res.inc_abiertas:0;
       n.appendChild(el("button",{"aria-selected":String(act),onclick:()=>{S.tab=k;ls.set("enc.tab",k);pinta();window.scrollTo(0,0);}},[el("span",{text:""}),t,cnt?el("b",{class:"n",text:String(cnt)}):null]));});
+    /* 29/11: el Toolbox (entregas de EPI y firmas del mes) está en otra página: pestaña que lleva allí */
+    n.appendChild(el("button",{"aria-selected":"false",onclick:()=>{location.href="toolbox.html?v="+Date.now();}},[el("span",{text:""}),"Toolbox EPI"]));
     return;}
   const L=TABS.concat([["ajustes","","Ajustes"]]);
   L.forEach(([k,i,t])=>{const cnt=k==="inicio"&&!esJefe()?S.res.traspasos_sin_leer:k==="inc"?S.res.inc_abiertas:0;

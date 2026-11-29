@@ -49,6 +49,8 @@ async function vHoy(v){const admin=esAdm();const f=S.fecha;
   else{
     if(esEnc()){/* encargado: planificar, poner faltas y su apartado */
       box.appendChild(el("a",{class:"btn grande",href:"encargado.html?v="+Date.now(),style:"display:block;text-align:center;text-decoration:none;margin:0 0 10px",text:"Encargado: instrucciones, checklist e incidencias"}));
+      /* 29/11: el Toolbox (entregas de EPI y firmas) solo estaba en la barra de abajo y no se encontraba: también aquí */
+      box.appendChild(el("a",{class:"btn sec grande",href:"toolbox.html?v="+Date.now(),style:"display:block;text-align:center;text-decoration:none;margin:0 0 10px",text:"Toolbox y EPIs: entregas y recoger firmas"}));
       box.appendChild(el("div",{class:"row",style:"margin:0 0 12px"},[el("button",{class:"btn sec",text:"＋ Planificar trabajo",onclick:()=>formOT({fecha:f,equipo:finde(f)?"Finde":"Semana"},re)}),el("button",{class:"btn sec",text:"＋ Falta",onclick:()=>formSust({desde:f,hasta:f},re)})]));
       const AUf=AU.filter(x=>x.motivo!=="Horas extra");
       if(AUf.length)box.appendChild(el("div",{class:"card"},[el("div",{class:"hd"},el("h2",{text:"Faltas de hoy"})),el("div",{class:"bd"},AUf.map(x=>el("button",{class:"linea",onclick:()=>formSust(x,re)},[
