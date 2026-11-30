@@ -1,12 +1,16 @@
 /* ---------- Hoja del cobre (30/11/2026) ----------
-   Como la hoja de papel de la granalla de cobre: cada vez que se echa cobre se apunta una línea
-   (nº de operario, fecha, hora, máquina, kilos de aluminio y kilos de cobre). La app pone cada
-   carga en su relevo según la hora y suma el cobre de cada relevo:
-     mañana de 6 a 14 · tarde de 14 a 22 · noche de 22 a 6 (de 0 a 6 es la noche del día anterior).
-   Cada carga se guarda como un consumo de granalla (t:"G", kg en negativo) de su relevo y nave, igual que
-   los de «Por relevo», así que el stock, el cierre y «Falta por apuntar» la cuentan sin cambiar nada.
-   Lo de la hoja va en r.cg = {f: fecha de la hoja, h: hora, mq: máquina, op: nº de operario, al: kg de aluminio}. */
-const COBRE_REL=[[6,"Mañana"],[14,"Tarde"],[22,"Noche"]];
+   Para pasar la hoja de papel de la granalla de cobre de golpe, línea por línea, como está escrita:
+   nº de operario · fecha · hora · máquina · kilos de aluminio · kilos de cobre.
+   Pensada para ir rápido:
+   - cada línea nueva copia el operario, la fecha y la máquina de la anterior (solo cambias lo que cambia);
+   - se escribe todo con el teclado de números: fecha «27» o «27/11», hora «11», «1100» o «7.10», máquina «22» (= F22);
+   - «Siguiente» del teclado (o Intro) pasa a la casilla siguiente y, al acabar una línea, abre otra;
+   - se guardan todas las líneas de una vez, y antes se ve el total de cada relevo.
+   La app pone cada carga en su relevo según la hora: mañana de 6 a 14, tarde de 14 a 22, noche de 22 a 6
+   (de 0 a 6 es la noche del día anterior). Cada carga se guarda como un consumo de granalla (t:"G", kg en negativo)
+   de su relevo y nave, igual que los de «Por relevo»: el stock, el cierre y «Falta por apuntar» la cuentan sin más.
+   Lo de la hoja va en r.cg = {f: fecha de la hoja, h: hora, mq: máquina, op: nº de operario, al: kg de aluminio}.
+   Lo que se está pasando se guarda en este dispositivo (por si se cierra la app a medias). */
 /* relevo y día de relevo de una hora: la noche empieza a las 22 y termina a las 6 del día siguiente */
 function relevoCobre(f,h){const hh=parseInt(String(h||"").split(":")[0],10);if(!(hh>=0&&hh<24)||!f)return null;
   if(hh<6)return{f:diaAntes(f),u:"Noche"};return{f,u:hh<14?"Mañana":hh<22?"Tarde":"Noche"};}
@@ -17,58 +21,116 @@ const cargasCobre=()=>todosMovs().filter(r=>r.t==="G"&&r.cg&&!r.h);
 /* kilos de cobre con 3 decimales, como en la hoja (3,370) */
 const kg3=v=>(Math.round((v||0)*1000)/1000).toLocaleString("es-ES",{minimumFractionDigits:3,maximumFractionDigits:3});
 const fmtKg3=v=>(Math.round((v||0)*1000)/1000).toLocaleString("es-ES",{minimumFractionDigits:0,maximumFractionDigits:3});
-const horaAhora=()=>{const d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");};
-/* las máquinas donde más se echa cobre (por las cargas ya apuntadas), para tenerlas a mano */
-function maqsCobreHabituales(){const c={};cargasCobre().forEach(r=>{if(r.cg.mq)c[r.cg.mq]=(c[r.cg.mq]||0)+1;});
-  return Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,8);}
+/* --- lo que se escribe, a datos --- */
+/* fecha: «27» (día 27 del mes de la línea anterior o de hoy; si aún no ha llegado, del mes anterior), «27/11», «2711», «27-11-26», «27/11/2026» */
+function leerFechaCu(t,base){t=String(t||"").trim();if(!t)return null;base=base||hoy();
+  let d,m,y;const p=t.split(/[\/\-.\s]+/).filter(Boolean);
+  if(p.length===1&&/^\d{3,4}$/.test(p[0])){const s=p[0].padStart(4,"0");d=+s.slice(0,2);m=+s.slice(2);}
+  else if(p.length===1){d=+p[0];}else{d=+p[0];m=+p[1];if(p[2])y=+p[2];}
+  if(y!=null&&y<100)y+=2000;
+  if(!(d>=1&&d<=31))return null;
+  let Y=y||+base.slice(0,4),M=m||+base.slice(5,7);if(!(M>=1&&M<=12))return null;
+  let f=Y+"-"+String(M).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+  if(!m&&f>hoy()){M--;if(M<1){M=12;Y--;}f=Y+"-"+String(M).padStart(2,"0")+"-"+String(d).padStart(2,"0");}
+  const x=new Date(Y,M-1,d);if(x.getMonth()!==M-1)return null;return f;}
+/* hora: «11» → 11:00 · «1100» o «11:00» o «11.00» → 11:00 · «710» o «7.10» o «7,10» → 07:10 */
+function leerHoraCu(t){t=String(t||"").trim();if(!t)return null;let h,mi;
+  const p=t.split(/[:.,h\s]+/).filter(Boolean);
+  if(p.length>=2){h=+p[0];mi=+p[1].padEnd(2,"0").slice(0,2);}
+  else if(/^\d{1,2}$/.test(t)){h=+t;mi=0;}else if(/^\d{3,4}$/.test(t)){h=+t.slice(0,t.length-2);mi=+t.slice(-2);}else return null;
+  if(!(h>=0&&h<24&&mi>=0&&mi<60))return null;return String(h).padStart(2,"0")+":"+String(mi).padStart(2,"0");}
+/* máquina: «22», «f22», «F-22» → F22 (tiene que estar en la lista de máquinas de alguna nave) */
+function leerMaqCu(t){let s=String(t||"").toUpperCase().replace(/[\s\-_.]/g,"");if(!s)return null;if(/^\d+$/.test(s))s="F"+s;
+  return NAVES.some(n=>(MAQ[n]||[]).includes(s))?s:null;}
+/* una línea escrita → la carga que sale (o qué le falta) */
+function cargaDeLinea(x,base){const o={f:leerFechaCu(x.f,base),h:leerHoraCu(x.h),mq:leerMaqCu(x.mq),cu:kgCobre(x.cu),al:x.al===""||x.al==null?null:numES(x.al),op:String(x.op||"").trim()};
+  const mal=[];
+  if(!o.f)mal.push(x.f?"fecha":"falta la fecha");else if(o.f>hoy())mal.push("la fecha aún no ha llegado");
+  if(!o.h)mal.push(x.h?"hora":"falta la hora");
+  if(!o.mq)mal.push(x.mq?"no conozco la máquina «"+x.mq+"»":"falta la máquina");
+  if(!(o.cu>0))mal.push(x.cu?"kilos de cobre":"faltan los kilos de cobre");else if(o.cu>60)mal.push(kg3(o.cu)+" kg de cobre en una carga es mucho");
+  if(o.al!=null&&!(o.al>0))mal.push("kilos de aluminio");
+  o.mal=mal;o.ok=!mal.length;if(o.ok){o.R=relevoCobre(o.f,o.h);o.nv=naveDeMaq(o.mq);}
+  /* ¿ya está apuntada? (misma fecha, hora, máquina y kilos) */
+  if(o.ok)o.ya=cargasCobre().some(r=>r.cg.f===o.f&&r.cg.h===o.h&&r.cg.mq===o.mq&&Math.abs(-r.kg-o.cu)<0.0005);
+  return o;}
 
-function vHojaCobre(){
-  let ls0={};try{ls0=JSON.parse(localStorage.getItem("cobre.ult")||"{}");}catch(e){}
-  const d=draft.cobre=draft.cobre||{f:hoy(),h:horaAhora(),op:ls0.op||"",mq:ls0.mq||"",al:"",cu:""};
-  const R=relevoCobre(d.f,d.h),nv=naveDeMaq(d.mq),cu=kgCobre(d.cu),al=d.al===""?null:numES(d.al);
-  const errs=[];
-  if(d.cu!==""&&!(cu>0))errs.push("Los kilos de cobre no son un número.");
-  if(cu>60)errs.push("¿Seguro? "+fmtKg3(cu)+" kg de cobre en una carga es mucho (suelen ser 3 a 5 kg).");
-  if(d.al!==""&&!(al>0))errs.push("Los kilos de aluminio no son un número.");
-  if(d.mq&&!nv)errs.push("No encuentro en qué nave está la "+d.mq+".");
-  if(d.f>hoy())errs.push("La fecha es de un día que todavía no ha llegado.");
-  const ok=!!(R&&d.mq&&nv&&cu>0&&cu<=60&&d.f<=hoy()&&!(d.al!==""&&!(al>0)));
-  const hab=maqsCobreHabituales();
-  const chipMaq=mq=>el("button",{type:"button","aria-pressed":String(d.mq===mq),text:mq,onclick:()=>{d.mq=mq;render();}});
-  const selMaq=el("select",{id:"cb-mq-otra","aria-label":"Otra máquina",onchange:e=>{if(e.target.value){d.mq=e.target.value;render();}}},
-    [el("option",{value:"",text:hab.length?"Otra máquina…":"Elige la máquina…"})].concat(NAVES.map(n=>{const g=el("optgroup",{label:n});
-      (MAQ[n]||[]).forEach(m=>{const o=el("option",{value:m,text:m});if(d.mq===m&&!hab.includes(m))o.selected=true;g.appendChild(o);});return g;})));
-  const apuntar=async e=>{const b=e.currentTarget;if(!ok)return;b.disabled=true;
-    const nota="Hoja del cobre: "+d.h+" · "+d.mq+(d.op?" · operario "+d.op:"")+(al>0?" · "+fmt(al)+" kg de aluminio":"");
-    const rec={i:uid("m"),t:"G",f:R.f,u:R.u,kg:-Math.round(cu*1000)/1000,nv,n:nota,cg:{f:d.f,h:d.h,mq:d.mq}};
-    if(d.op)rec.cg.op=String(d.op).trim();if(al>0)rec.cg.al=al;
-    try{await addMov(rec);toast("Carga apuntada: "+kg3(cu)+" kg de cobre · "+R.u.toLowerCase()+" del "+dmy(R.f));
-      try{localStorage.setItem("cobre.ult",JSON.stringify({op:d.op,mq:d.mq}));}catch(x){}
-      draft.cobre={f:d.f,h:horaAhora(),op:d.op,mq:d.mq,al:"",cu:""};render();}
-    catch(err){toast("No se pudo guardar");b.disabled=false;}};
-  const campo=(t,id,k,o)=>el("label",{text:t},[el("input",Object.assign({id,value:d[k]||"",oninput:e=>{d[k]=e.target.value;render();}},o||{}))]);
-  const form=el("div",{class:"card"},[el("div",{class:"hd"},[el("span",{class:"tagm",style:"background:var(--cobre)"}),el("h2",{text:"Apuntar una carga de cobre"})]),el("div",{class:"bd"},[
-    el("p",{style:"margin:0 0 10px;color:var(--mut);font-size:14px",text:"Una línea por cada vez que se echa cobre, como en la hoja. La app la pone en su relevo según la hora y suma el cobre de cada relevo."}),
-    el("div",{class:"row"},[
-      campo("Nº de operario","cb-op","op",{inputmode:"numeric",class:"num",autocomplete:"off"}),
-      el("label",{text:"Fecha"},[el("input",{id:"cb-f",type:"date",max:hoy(),value:d.f,onchange:e=>{d.f=e.target.value||hoy();render();}})]),
-      el("label",{text:"Hora"},[el("input",{id:"cb-h",type:"time",value:d.h,onchange:e=>{d.h=e.target.value;render();}})])]),
-    el("label",{text:"Máquina"},[hab.length?el("div",{class:"seg",style:"flex-wrap:wrap"},hab.map(chipMaq)):null,selMaq]),
-    el("div",{class:"row"},[
-      campo("Kilos de aluminio","cb-al","al",{inputmode:"decimal",class:"num",autocomplete:"off",placeholder:"p. ej. 480"}),
-      campo("Kilos de cobre","cb-cu","cu",{inputmode:"decimal",class:"num",autocomplete:"off",placeholder:"p. ej. 3,370"})]),
-    R&&d.mq&&nv?el("div",{class:"banner",style:"margin-top:10px",text:"Va al relevo de "+R.u.toLowerCase()+" del "+dmy(R.f)+(R.f!==d.f?" (la noche empieza el día anterior a las 22:00)":"")+" · granalla de "+nv+(cu>0&&al>0?" · "+(Math.round(cu/al*10000)/100).toLocaleString("es-ES")+" % de cobre":"")}):null,
-    errs.length?el("div",{class:"banner b",style:"margin-top:10px",text:errs.join(" ")}):null,
-    el("button",{id:"cb-go",class:"btn",type:"button",style:"margin-top:12px",text:"Apuntar carga",disabled:ok?null:"disabled",onclick:apuntar})])]);
-  return [form,cardCargasCobre(d.f)];
+/* borrador de la hoja que se está pasando (también en este dispositivo, por si se cierra la app) */
+function hojaCu(){if(draft.hojaCu)return draft.hojaCu;let g=null;try{g=JSON.parse(localStorage.getItem("cobre.hoja")||"null");}catch(e){}
+  if(!g||!Array.isArray(g.L)||!g.L.length){let u={};try{u=JSON.parse(localStorage.getItem("cobre.ult")||"{}");}catch(e){}
+    g={L:[{op:u.op||"",f:"",h:"",mq:u.mq||"",al:"",cu:""}]};}
+  draft.hojaCu=g;return g;}
+const guardaHojaCu=()=>{try{localStorage.setItem("cobre.hoja",JSON.stringify(draft.hojaCu));}catch(e){}};
+const lineaNuevaCu=p=>({op:p?p.op:"",f:p?p.f:"",h:"",mq:p?p.mq:"",al:"",cu:""});
+
+function vHojaCobre(){const H=hojaCu();
+  const filas=el("div",{style:"display:grid;gap:8px"}),resumen=el("div"),go=el("button",{id:"cb-go",class:"btn",type:"button",text:"Guardar"});
+  const CAMPOS=[["op","Operario","numeric","174"],["f","Fecha","numeric","27"],["h","Hora","numeric","11 o 7.10"],["mq","Máquina","text","22"],["al","Kg aluminio","decimal","480"],["cu","Kg cobre","decimal","3,370"]];
+  const base=i=>{for(let j=i-1;j>=0;j--){const f=leerFechaCu(H.L[j].f);if(f)return f;}return hoy();};
+  const estados=[];
+  /* repinta el estado de cada línea y el resumen, sin volver a pintar las casillas (así no se pierde lo que escribes) */
+  const refresca=()=>{let n=0,ya=0,mal=0;const T={};
+    H.L.forEach((x,i)=>{const vacia=!x.h&&!x.cu&&!x.al;const o=cargaDeLinea(x,base(i)),st=estados[i];if(!st)return;
+      st.className="cb-est";st.textContent="";
+      if(vacia){st.textContent=i===H.L.length-1?"Línea nueva":"Línea vacía (no se guarda)";return;}
+      if(!o.ok){mal++;st.classList.add("mal");st.textContent="Falta o no se entiende: "+o.mal.join(", ");return;}
+      if(o.ya){ya++;st.classList.add("ya");st.textContent="Ya está apuntada: no se vuelve a guardar";return;}
+      n++;const k=o.R.f+"|"+o.R.u+"|"+o.nv;T[k]=(T[k]||0)+o.cu;
+      st.classList.add("ok");st.textContent=o.R.u+" del "+dmy(o.R.f)+" · "+o.nv+(o.al?" · "+(Math.round(o.cu/o.al*10000)/100).toLocaleString("es-ES")+" % de cobre":"");});
+    resumen.textContent="";const ks=Object.keys(T).sort((a,b)=>{const[fa,ua]=a.split("|"),[fb,ub]=b.split("|");return (fa+TURNOS.indexOf(ua)).localeCompare(fb+TURNOS.indexOf(ub));});
+    if(ks.length)resumen.appendChild(el("div",{class:"cb-res"},[el("b",{text:"Lo que se va a guardar"})].concat(ks.map(k=>{const[f,u,nv]=k.split("|");
+      return el("div",{class:"cb-res-l"},[el("span",{text:u+" del "+dmy(f)+" · "+nv}),el("b",{class:"num",text:kg3(T[k])+" kg"})]);}))));
+    go.disabled=!n||mal>0;go.textContent=n?"Guardar "+n+" carga"+(n===1?"":"s"):"Guardar";
+    go.title=mal?"Corrige las líneas en rojo":"";
+    return{n,ya,mal};};
+  const pintaFilas=foco=>{filas.textContent="";estados.length=0;
+    H.L.forEach((x,i)=>{const st=el("div",{class:"cb-est"});estados[i]=st;
+      const ins=CAMPOS.map(([k,t,im,ph])=>{const inp=el("input",{id:"cb-"+k+"-"+i,class:"num",inputmode:im,enterkeyhint:"next",autocomplete:"off",value:x[k]||"","aria-label":t+" (línea "+(i+1)+")",
+          onfocus:e=>{try{e.target.select();}catch(z){}},
+          oninput:e=>{x[k]=e.target.value;guardaHojaCu();refresca();},
+          onkeydown:e=>{if(e.key!=="Enter")return;e.preventDefault();sigue(i,k);}});
+        return el("label",{class:"cb-c"},[el("span",{text:t}),inp]);});
+      filas.appendChild(el("div",{class:"cb-fila"},[el("b",{class:"cb-n",text:String(i+1)})].concat(ins,[
+        el("button",{type:"button",class:"cb-x","aria-label":"Quitar la línea "+(i+1),text:"×",onclick:()=>{H.L.splice(i,1);if(!H.L.length)H.L.push(lineaNuevaCu());guardaHojaCu();pintaFilas();}}),st])));});
+    refresca();if(foco){const n=$(foco);if(n){n.focus();try{n.select();}catch(e){}}}};
+  /* «Siguiente»: a la casilla de al lado; al acabar la línea, otra nueva con lo de esta */
+  const sigue=(i,k)=>{const ks=CAMPOS.map(c=>c[0]),j=ks.indexOf(k);
+    if(j<ks.length-1){const n=$("cb-"+ks[j+1]+"-"+i);if(n)n.focus();return;}
+    if(i===H.L.length-1){H.L.push(lineaNuevaCu(H.L[i]));guardaHojaCu();pintaFilas("cb-h-"+(i+1));}else{const n=$("cb-op-"+(i+1));if(n)n.focus();}};
+  go.onclick=async()=>{const R=refresca();if(!R.n||R.mal)return;
+    const recs=[],Tt={};H.L.forEach((x,i)=>{if(!x.h&&!x.cu&&!x.al)return;const o=cargaDeLinea(x,base(i));if(!o.ok||o.ya)return;
+      const nota="Hoja del cobre: "+o.h+" · "+o.mq+(o.op?" · operario "+o.op:"")+(o.al>0?" · "+fmt(o.al)+" kg de aluminio":"");
+      const r={i:uid("m"),t:"G",f:o.R.f,u:o.R.u,kg:-Math.round(o.cu*1000)/1000,nv:o.nv,n:nota,cg:{f:o.f,h:o.h,mq:o.mq}};
+      if(o.op)r.cg.op=o.op;if(o.al>0)r.cg.al=o.al;recs.push(r);const k=dmy(o.R.f)+" · "+o.R.u.toLowerCase()+" · "+o.nv;Tt[k]=(Tt[k]||0)+o.cu;});
+    if(!(await confirmar("Se guardan "+recs.length+" carga"+(recs.length===1?"":"s")+" de cobre:\n\n"+Object.keys(Tt).map(k=>k+": "+kg3(Tt[k])+" kg").join("\n")+(R.ya?"\n\n"+R.ya+" línea"+(R.ya===1?"":"s")+" ya estaba"+(R.ya===1?"":"n")+" apuntada"+(R.ya===1?"":"s")+" y no se vuelve"+(R.ya===1?"":"n")+" a guardar.":""),{titulo:"Guardar la hoja del cobre",ok:"Guardar"})))return;
+    go.disabled=true;
+    try{await addMovs(recs);const ult=H.L.filter(x=>x.h||x.cu).pop()||H.L[H.L.length-1];
+      try{localStorage.setItem("cobre.ult",JSON.stringify({op:ult.op,mq:ult.mq}));}catch(e){}
+      draft.cuVer=recs[recs.length-1].cg.f;draft.hojaCu={L:[lineaNuevaCu(ult)]};guardaHojaCu();
+      toast(recs.length+" carga"+(recs.length===1?"":"s")+" de cobre guardada"+(recs.length===1?"":"s"));render();}
+    catch(err){toast(err&&err.message?err.message:"No se pudo guardar");go.disabled=false;}};
+  pintaFilas();
+  const vaciar=el("button",{type:"button",class:"btn sec",text:"Empezar otra hoja",onclick:async()=>{
+    if(H.L.some(x=>x.h||x.cu)&&!(await confirmar("¿Borrar lo que llevas escrito sin guardar?",{titulo:"Empezar otra hoja",ok:"Borrar"})))return;
+    draft.hojaCu={L:[lineaNuevaCu(H.L[H.L.length-1])]};draft.hojaCu.L[0].f="";guardaHojaCu();render();}});
+  const form=el("div",{class:"card"},[el("div",{class:"hd"},[el("span",{class:"tagm",style:"background:var(--cobre)"}),el("h2",{text:"Pasar la hoja del cobre"})]),el("div",{class:"bd"},[
+    el("p",{style:"margin:0 0 6px;color:var(--mut);font-size:14px",text:"Copia las líneas como están en la hoja. Cada línea nueva ya trae el operario, la fecha y la máquina de la anterior: cambia solo lo que cambie. Con «Siguiente» del teclado pasas de casilla y al final de la línea se abre otra."}),
+    el("p",{class:"cb-ayuda",text:"Fecha: 27 o 27/11 · Hora: 11, 1100 o 7.10 · Máquina: 22 (= F22) · Cobre: 3,370 o 3.370"}),
+    filas,
+    el("div",{class:"row",style:"margin-top:8px"},[el("button",{type:"button",class:"btn sec",text:"＋ Otra línea",onclick:()=>{const i=H.L.length;H.L.push(lineaNuevaCu(H.L[i-1]));guardaHojaCu();pintaFilas("cb-h-"+i);}}),vaciar]),
+    resumen,go])]);
+  return [form,cardCargasCobre(draft.cuVer||hoy())];
 }
 
-/* las cargas de un día de la hoja, por relevo, con el total de cada relevo y nave */
+/* las cargas apuntadas de un día de la hoja, por relevo, con el total de cada relevo y nave */
 function cardCargasCobre(f){
   const L=cargasCobre().filter(r=>r.cg.f===f).sort((a,b)=>(a.cg.h||"").localeCompare(b.cg.h||""));
-  const box=el("div",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Cargas del "+dmy(f)}),el("span",{class:"pill",style:"margin-left:auto",text:L.length+" carga"+(L.length===1?"":"s")})])]);
-  if(!L.length){box.appendChild(el("div",{class:"empty",text:"Este día todavía no hay cargas apuntadas."}));return box;}
-  /* grupos por relevo (día de relevo + relevo) */
+  const ir=d=>{draft.cuVer=fMas(f,d);render();};
+  const box=el("div",{class:"card"},[el("div",{class:"hd",style:"gap:8px"},[el("h2",{text:"Apuntadas el "+dmy(f)}),
+    el("span",{style:"margin-left:auto;display:flex;gap:6px;align-items:center"},[el("span",{class:"pill",text:L.length+" carga"+(L.length===1?"":"s")}),
+      el("button",{class:"btn sec",type:"button",style:"padding:4px 10px","aria-label":"Día anterior",text:"◀",onclick:()=>ir(-1)}),
+      el("button",{class:"btn sec",type:"button",style:"padding:4px 10px","aria-label":"Día siguiente",text:"▶",disabled:f>=hoy()?"disabled":null,onclick:()=>ir(1)})])])]);
+  if(!L.length){box.appendChild(el("div",{class:"empty",text:"Este día no hay cargas apuntadas."}));return box;}
   const G=[];L.forEach(r=>{let g=G.find(x=>x.f===r.f&&x.u===r.u);if(!g){g={f:r.f,u:r.u,L:[]};G.push(g);}g.L.push(r);});
   G.forEach(g=>{const porNave={};g.L.forEach(r=>{porNave[r.nv]=(porNave[r.nv]||0)-r.kg;});
     /* lo que ya había apuntado en ese relevo por el total (sin la hoja), para no contarlo dos veces sin querer */
@@ -77,9 +139,9 @@ function cardCargasCobre(f){
       el("div",{style:"display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between"},[
         el("b",{text:g.u+(g.f!==f?" del "+dmy(g.f):"")}),
         el("span",{text:Object.keys(porNave).map(n=>n+": "+kg3(porNave[n])+" kg").join(" · ")})]),
-      otros.length?el("div",{class:"banner w",style:"margin:8px 0",text:"Este relevo ya tenía "+otros.map(r=>fmtKg3(-r.kg)+" kg de "+(r.nv||"?")).join(" y ")+" apuntados por el total. Si eran estas mismas cargas, borra uno de los dos para no contarlo dos veces."}):null,
+      otros.length?el("div",{class:"banner w",style:"margin:8px 0",text:"Este relevo ya tenía "+otros.map(r=>kg3(-r.kg)+" kg de "+(r.nv||"?")).join(" y ")+" apuntados por el total. Si eran estas mismas cargas, borra uno de los dos para no contarlo dos veces."}):null,
       /* una línea por carga, como en la hoja: hora · máquina · operario · aluminio y, a la derecha, el cobre */
-      el("div",{style:"display:grid;gap:6px;margin-top:8px"},g.L.map(r=>el("div",{class:"cb-linea",style:"display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px"},[
+      el("div",{style:"display:grid;gap:6px;margin-top:8px"},g.L.map(r=>el("div",{class:"cb-linea"},[
         el("b",{class:"num",style:"min-width:44px",text:r.cg.h||""}),
         el("span",{style:"flex:1;min-width:0;overflow-wrap:anywhere"},[el("b",{text:r.cg.mq||""}),el("small",{style:"display:block;color:var(--mut)",text:[r.cg.op?"Operario "+r.cg.op:null,r.cg.al?fmt(r.cg.al)+" kg de aluminio":null].filter(Boolean).join(" · ")})]),
         el("b",{class:"num",style:"white-space:nowrap",text:kg3(-r.kg)+" kg"}),

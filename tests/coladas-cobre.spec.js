@@ -1,5 +1,6 @@
-// Coladas › Consumo › Hoja del cobre: cada carga de cobre (operario, fecha, hora, máquina, kg de aluminio y de cobre)
-// va sola a su relevo por la hora y a la nave de su máquina, y se suma por relevo. Datos inventados.
+// Coladas › Consumo › Hoja del cobre: se pasa la hoja de papel línea a línea (operario, fecha, hora, máquina,
+// kg de aluminio y kg de cobre). Cada carga va sola a su relevo por la hora y a la nave de su máquina, y se guardan
+// todas de golpe. Datos inventados. En las pruebas «hoy» es el 31/10/2026.
 const { test, expect } = require('@playwright/test');
 const { montar, vigila, desbordes } = require('./util');
 let url;
@@ -10,58 +11,81 @@ async function abrirHoja(page) {
   await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Consumo').click()); await page.waitForTimeout(300);
   await page.locator('.stk-t', { hasText: 'Hoja del cobre' }).first().click(); await page.waitForTimeout(300);
 }
-const carga = async (page, o) => {
-  await page.fill('#cb-op', o.op); await page.fill('#cb-f', o.f); await page.fill('#cb-h', o.h);
-  await page.selectOption('#cb-mq-otra', o.mq).catch(async () => { await page.locator('.seg button', { hasText: o.mq }).click(); });
-  await page.fill('#cb-al', o.al || ''); await page.fill('#cb-cu', o.cu); await page.waitForTimeout(150);
-};
-const cobre = page => page.evaluate(() => (window.__D.mov['2026-10'] ? window.__D.mov['2026-10'].items : []).filter(r => r.t === 'G' && r.cg));
+/* escribe en una casilla y pulsa Intro («Siguiente» del teclado) */
+const escribe = async (page, id, v) => { await page.locator('#' + id).fill(v); await page.locator('#' + id).press('Enter'); };
+const cobre = page => page.evaluate(() => Object.values(window.__D.mov).flatMap(m => m.items || []).filter(r => r.t === 'G' && r.cg)
+  .sort((a, b) => (a.cg.f + a.cg.h).localeCompare(b.cg.f + b.cg.h)));
 
-test('cada carga va a su relevo y nave, y se suma por relevo', async ({ page }) => {
+test('se pasa la hoja con el teclado: cada línea copia la anterior y va a su relevo', async ({ page }) => {
   const err = await vigila(page);
   await abrirHoja(page);
-  await carga(page, { op: '174', f: '2026-10-30', h: '11:00', mq: 'F22', al: '480', cu: '3,370' });
-  await expect(page.locator('.banner', { hasText: 'Va al relevo de mañana del 30/10' })).toContainText('granalla de Nave 1');
-  await expect(page.locator('.banner', { hasText: 'Va al relevo' })).toContainText('0,7 % de cobre');
-  await page.locator('#cb-go').click(); await page.waitForTimeout(400);
-  // la segunda ya tiene puestos el operario, la fecha y la máquina; «3.385» con punto son 3,385 kg
-  await expect(page.locator('#cb-op')).toHaveValue('174');
-  await page.fill('#cb-h', '13:00'); await page.fill('#cb-al', '488'); await page.fill('#cb-cu', '3.385'); await page.waitForTimeout(150);
-  await page.locator('#cb-go').click(); await page.waitForTimeout(400);
-  await page.fill('#cb-op', '22'); await page.fill('#cb-h', '14:30'); await page.fill('#cb-cu', '4,55'); await page.waitForTimeout(150);
-  await page.locator('#cb-go').click(); await page.waitForTimeout(400);
-  // de madrugada: es la noche del día anterior
-  await page.fill('#cb-h', '02:15'); await page.fill('#cb-cu', '2'); await page.waitForTimeout(150);
-  await expect(page.locator('.banner', { hasText: 'Va al relevo' })).toContainText('noche del 29/10');
-  await page.locator('#cb-go').click(); await page.waitForTimeout(400);
-  const L = await cobre(page);
-  expect(L.map(r => [r.f, r.u, r.nv, r.kg, r.cg.h, r.cg.mq, r.cg.op || ''])).toEqual([
-    ['2026-10-30', 'Mañana', 'Nave 1', -3.37, '11:00', 'F22', '174'], ['2026-10-30', 'Mañana', 'Nave 1', -3.385, '13:00', 'F22', '174'],
-    ['2026-10-30', 'Tarde', 'Nave 1', -4.55, '14:30', 'F22', '22'], ['2026-10-29', 'Noche', 'Nave 1', -2, '02:15', 'F22', '22']]);
-  expect(L[0].cg.al).toBe(480);
-  const lista = page.locator('.card', { hasText: 'Cargas del 30/10' });
-  await expect(lista).toContainText('Nave 1: 6,755 kg');
-  await expect(lista).toContainText('Nave 1: 4,550 kg');
-  await expect(lista).toContainText('Noche del 29/10');
+  // línea 1, completa: 174 · 30 · 11 · 22 · 480 · 3,370
+  for (const [k, v] of [['op', '174'], ['f', '30'], ['h', '11'], ['mq', '22'], ['al', '480'], ['cu', '3,370']]) await escribe(page, 'cb-' + k + '-0', v);
+  await expect(page.locator('.cb-est').first()).toHaveText('Mañana del 30/10 · Nave 1 · 0,7 % de cobre');
+  // al acabar la línea se abre otra con el operario, la fecha y la máquina, y el cursor en la hora
+  await expect(page.locator('#cb-op-1')).toHaveValue('174'); await expect(page.locator('#cb-f-1')).toHaveValue('30'); await expect(page.locator('#cb-mq-1')).toHaveValue('22');
+  await expect(page.locator('#cb-h-1')).toBeFocused();
+  await escribe(page, 'cb-h-1', '1300'); await escribe(page, 'cb-mq-1', '22'); await escribe(page, 'cb-al-1', '488'); await escribe(page, 'cb-cu-1', '3.385');
+  // línea 3: otro operario y sin aluminio
+  await page.locator('#cb-op-2').fill('22'); await page.locator('#cb-h-2').fill('14.30'); await page.locator('#cb-cu-2').fill('4,55');
+  // línea 4: de madrugada (noche del día anterior)
+  await page.getByRole('button', { name: '＋ Otra línea' }).click();
+  await page.locator('#cb-h-3').fill('2.15'); await page.locator('#cb-cu-3').fill('2');
+  await expect(page.locator('.cb-est').nth(3)).toContainText('Noche del 29/10');
+  const res = page.locator('.cb-res');
+  await expect(res).toContainText('Mañana del 30/10 · Nave 1'); await expect(res).toContainText('6,755 kg');
+  await expect(res).toContainText('Tarde del 30/10 · Nave 1'); await expect(res).toContainText('4,550 kg');
+  await expect(page.locator('#cb-go')).toHaveText('Guardar 4 cargas');
   expect(await desbordes(page)).toEqual([]);
-  // borrar una carga
-  await lista.getByRole('button', { name: 'Borrar la carga de las 02:15' }).click();
+  await page.locator('#cb-go').click();
+  await page.locator('.dlg').getByRole('button', { name: 'Guardar' }).click(); await page.waitForTimeout(500);
+  const L = await cobre(page);
+  expect(L.map(r => [r.f, r.u, r.nv, r.kg, r.cg.f, r.cg.h, r.cg.mq, r.cg.op || '', r.cg.al || null])).toEqual([
+    ['2026-10-29', 'Noche', 'Nave 1', -2, '2026-10-30', '02:15', 'F22', '22', null],
+    ['2026-10-30', 'Mañana', 'Nave 1', -3.37, '2026-10-30', '11:00', 'F22', '174', 480],
+    ['2026-10-30', 'Mañana', 'Nave 1', -3.385, '2026-10-30', '13:00', 'F22', '174', 488],
+    ['2026-10-30', 'Tarde', 'Nave 1', -4.55, '2026-10-30', '14:30', 'F22', '22', null]]);
+  // la hoja queda limpia (una línea con el último operario y máquina) y abajo se ven las apuntadas
+  await expect(page.locator('.cb-fila')).toHaveCount(1); await expect(page.locator('#cb-op-0')).toHaveValue('22'); await expect(page.locator('#cb-h-0')).toHaveValue('');
+  const ap = page.locator('.card', { hasText: 'Apuntadas el 30/10' });
+  await expect(ap).toContainText('Nave 1: 6,755 kg'); await expect(ap).toContainText('Noche del 29/10');
+  // volver a pasar una línea ya guardada: avisa y no la duplica
+  await page.locator('#cb-f-0').fill('30'); await page.locator('#cb-h-0').fill('11'); await page.locator('#cb-mq-0').fill('22'); await page.locator('#cb-cu-0').fill('3,37');
+  await expect(page.locator('.cb-est').first()).toContainText('Ya está apuntada');
+  await expect(page.locator('#cb-go')).toBeDisabled();
+  // borrar una carga apuntada
+  await ap.getByRole('button', { name: 'Borrar la carga de las 02:15' }).click();
   await page.locator('.dlg').getByRole('button', { name: 'Borrar' }).click(); await page.waitForTimeout(400);
   expect((await cobre(page)).length).toBe(3);
   expect(err).toEqual([]);
 });
 
-test('no deja apuntar sin máquina ni con kilos imposibles', async ({ page }) => {
+test('lo que no se entiende sale en rojo y no deja guardar; lo escrito no se pierde al salir', async ({ page }) => {
   const err = await vigila(page);
   await abrirHoja(page);
-  await page.fill('#cb-cu', '3,2'); await page.waitForTimeout(150);
+  await page.locator('#cb-f-0').fill('30'); await page.locator('#cb-h-0').fill('25'); await page.locator('#cb-mq-0').fill('999'); await page.locator('#cb-cu-0').fill('3370');
+  const st = page.locator('.cb-est').first();
+  await expect(st).toContainText('hora'); await expect(st).toContainText('no conozco la máquina «999»'); await expect(st).toContainText('es mucho');
   await expect(page.locator('#cb-go')).toBeDisabled();
-  await page.selectOption('#cb-mq-otra', 'F22'); await page.fill('#cb-cu', '3370'); await page.waitForTimeout(150);
-  await expect(page.locator('.banner.b')).toContainText('es mucho');
-  await expect(page.locator('#cb-go')).toBeDisabled();
-  await page.fill('#cb-cu', '3,370'); await page.waitForTimeout(150);
+  await page.locator('#cb-h-0').fill('7.10'); await page.locator('#cb-mq-0').fill('f-22'); await page.locator('#cb-cu-0').fill('3,195');
+  await expect(st).toHaveText('Mañana del 30/10 · Nave 1');
   await expect(page.locator('#cb-go')).toBeEnabled();
+  // se va a otra pestaña y vuelve: la línea sigue ahí
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Stock').click()); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Consumo').click()); await page.waitForTimeout(300);
+  if (!(await page.locator('#cb-h-0').count())) await page.locator('.stk-t', { hasText: 'Hoja del cobre' }).first().click();
+  await expect(page.locator('#cb-h-0')).toHaveValue('7.10');
   expect(err).toEqual([]);
+});
+
+test('fechas y horas como se escriben en la hoja', async ({ page }) => {
+  await vigila(page);
+  await abrirHoja(page);
+  const prueba = async (f, h) => { await page.locator('#cb-f-0').fill(f); await page.locator('#cb-h-0').fill(h); await page.locator('#cb-mq-0').fill('22'); await page.locator('#cb-cu-0').fill('3'); return page.locator('.cb-est').first().textContent(); };
+  expect(await prueba('27-10-26', '1430')).toBe('Tarde del 27/10 · Nave 1');
+  expect(await prueba('2710', '22')).toBe('Noche del 27/10 · Nave 1');
+  expect(await prueba('28/10', '5,50')).toBe('Noche del 27/10 · Nave 1');
+  expect(await prueba('30', '6')).toBe('Mañana del 30/10 · Nave 1');
 });
 
 test.describe('en el móvil', () => {
@@ -69,9 +93,35 @@ test.describe('en el móvil', () => {
   test('la hoja del cobre no se sale de la pantalla', async ({ page }) => {
     const err = await vigila(page);
     await abrirHoja(page);
-    await carga(page, { op: '174', f: '2026-10-30', h: '11:00', mq: 'F22', al: '480', cu: '3,370' });
-    await page.locator('#cb-go').click(); await page.waitForTimeout(400);
+    for (const [k, v] of [['op', '174'], ['f', '30'], ['h', '11'], ['mq', '22'], ['al', '480'], ['cu', '3,370']]) await escribe(page, 'cb-' + k + '-0', v);
     expect(await desbordes(page)).toEqual([]);
     expect(err).toEqual([]);
   });
+});
+
+test('recuento diario: el cobre de cada relevo, aviso si falta, y el parte con decimales y por relevo', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Consumo').click()); await page.waitForTimeout(300);
+  await page.locator('.stk-t', { hasText: 'Recuento diario' }).first().click(); await page.waitForTimeout(400);
+  // «hoy» es sábado 31/10: desde el último recuento entran el viernes por la mañana y por la tarde, sin cobre todavía
+  const cu = page.locator('#rd-cobre');
+  await expect(cu).toContainText('2 relevos sin cobre');
+  await expect(cu).toContainText('sin apuntar');
+  // «Pasar la hoja del cobre» lleva a la hoja; se pasan dos cargas del viernes
+  await cu.getByRole('button', { name: 'Pasar la hoja del cobre' }).click(); await page.waitForTimeout(300);
+  for (const [k, v] of [['op', '174'], ['f', '30'], ['h', '11'], ['mq', '22'], ['al', '480'], ['cu', '3,370']]) { await page.locator('#cb-' + k + '-0').fill(v); }
+  await page.locator('#cb-cu-0').press('Enter');
+  await page.locator('#cb-h-1').fill('15'); await page.locator('#cb-cu-1').fill('4,55');
+  await page.locator('#cb-go').click(); await page.locator('.dlg').getByRole('button', { name: 'Guardar' }).click(); await page.waitForTimeout(500);
+  await page.getByRole('button', { name: '← Panel' }).first().click(); await page.waitForTimeout(300); await page.locator('.stk-t', { hasText: 'Recuento diario' }).first().click(); await page.waitForTimeout(400);
+  await expect(cu).toContainText('3,370 kg · 1 carga'); await expect(cu).toContainText('4,550 kg · 1 carga');
+  await expect(cu).not.toContainText('sin apuntar');
+  // el parte para compras: el cobre del viernes con decimales y por relevo
+  await page.getByRole('button', { name: 'Ver parte' }).click(); await page.waitForTimeout(300);
+  const parte = await page.locator('.dlg textarea').inputValue();
+  expect(parte).toContain('GRANALLA DE COBRE');
+  expect(parte).toContain('Consumo del viernes 30/10: 7,920 kg (2 cargas de la hoja)');
+  expect(parte).toContain('Por relevo: mañana 3,370 kg · tarde 4,550 kg');
+  expect(err).toEqual([]);
 });

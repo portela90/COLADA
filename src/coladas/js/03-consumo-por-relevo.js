@@ -96,7 +96,7 @@ function vConsumo(){
     {v:"rdiario",t:"Recuento diario",big:rdHoy?(nH2>=nT?"Hecho":nH2+" de "+nT):"",st:rdHoy?(nH2>=nT?"ok":"warn"):"na",pill:rdHoy?(nH2>=nT?"Hoy":"Falta una nave"):"",sub:rd?"último: "+dmy(rd.f)+" "+(rd.hora||""):"aún sin hacer",nodes:()=>vRecuentoDiario()},
     {v:"relevo",t:"Por relevo",sub:ult?"último: "+dmy(ult.f)+" "+ult.u.toLowerCase():"fardos de cada línea",nodes:()=>{consModo="relevo";return vRelevo();}},
     (()=>{const L=cargasCobre().filter(r=>r.cg.f===hoy()),kg=L.reduce((s,r)=>s-r.kg,0);
-      return{v:"cobre",t:"Hoja del cobre",big:L.length?fmtKg3(kg):"",u:L.length?"kg hoy":"",sub:L.length?L.length+" carga"+(L.length===1?"":"s")+" hoy":"cada carga: hora, máquina y kilos",nodes:()=>vHojaCobre()};})(),
+      return{v:"cobre",t:"Hoja del cobre",big:L.length?fmtKg3(kg):"",u:L.length?"kg hoy":"",sub:L.length?L.length+" carga"+(L.length===1?"":"s")+" hoy":"pasar la hoja de papel",nodes:()=>vHojaCobre()};})(),
     {v:"kilos",t:"Por kilos",sub:"kilos de cada fardo",nodes:()=>{consModo="kilos";return vKilos();}},
     {v:"suelto",t:"Apunte suelto",sub:"una colada, un relevo",nodes:()=>{consModo="suelto";return vConsumo0().slice(1);}},
     {v:"huecos",t:"Falta por apuntar",big:String(nH),u:nH===1?"relevo":"relevos",st:nH?"bad":"ok",pill:nH?"Revisar":"OK",sub:nH?"sin consumo apuntado":"todo apuntado",
