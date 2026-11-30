@@ -65,7 +65,12 @@ test('Excel del informe mensual: ausencias con nota y quién cubrió, días trab
   expect(dia('Josefa Ruiz', '2026-10-21')[4]).toBe('Baja: Le duele la espalda · le cubre Ahmed El Hait');
   expect(dia('Josefa Ruiz', '2026-10-21')[5]).toBe(0);
   expect(dia('Ahmed El Hait', '2026-10-21')[4]).toContain('Cubre a Josefa Ruiz (baja: Le duele la espalda)');
-  expect(dia('Ahmed El Hait', '2026-10-21')[15]).toBe(1); // el trabajo de Josefa que hizo Ahmed cuenta para él
+  expect(dia('Ahmed El Hait', '2026-10-21')[14]).toBe(1); // el trabajo de Josefa que hizo Ahmed cuenta para él
+  // «Quién cubre»: una sola columna con la frase, para quien falta y para quien cubre
+  expect(DD[0][13]).toBe('Quién cubre');
+  expect(dia('Josefa Ruiz', '2026-10-21')[13]).toBe('Le cubre Ahmed El Hait');
+  expect(dia('Ahmed El Hait', '2026-10-21')[13]).toBe('Cubre a Josefa Ruiz (baja)');
+  expect(dia('Abdoul kader Maiga', '2026-10-14')[13]).toBe('Nadie le cubre');
   expect(dia('Ahmed El Hait', '2026-10-28')[4]).toContain('motivo: Limpieza inventada de fosos');
   expect(dia('Abdoul kader Maiga', '2026-10-14')[4]).toBe('Formación: Curso inventado de carretilla · nadie le cubre');
   expect(err).toEqual([]);

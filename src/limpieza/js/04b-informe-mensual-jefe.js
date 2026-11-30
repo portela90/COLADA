@@ -171,9 +171,13 @@ async function xlsxMes(I){await libXLSX();const wb=XLSX.utils.book_new();
   hoja([["Quién faltó","Motivo","Desde","Hasta","Días naturales","Días laborables (según su horario)","Nota","Le cubrió","Días que trabajó quien cubrió","Horas de quien cubrió","De ellas, de más por sustitución","Dónde se apuntó"]].concat(
     I.A.map(a=>[a.nombre,a.mot,a.de,a.ha,a.nat,a.lab,a.nota,a.cub||(a.de_d==="Faltas y sustituciones"?"Nadie":""),a.cub?a.dc:"",a.cub?r2(a.hc):"",a.cub?r2(a.sjc):"",a.de_d])),
     "Ausencias y quién cubrió",[28,12,11,11,8,10,40,24,10,10,12,22],I.A.length?0:null);
-  const DD=[["Persona","Fecha","Día","Su horario","Lo que pasó","Horas trabajadas","De su jornada","Por sustitución","Extra pagadas","Otras de más","Fuera de presupuesto","Ausencia","Nota de la ausencia","Le cubre","Cubre a","Trabajos hechos"]];
-  I.P.forEach(p=>p.L.forEach(r=>DD.push([p.w.nombre,r.f,DSEM_C[r.dow],r.esF?"Festivo":horTxt(r.hor),r.txt,r2(r.h),r2(r.jor),r2(r.sj),r2(r.em),r2(r.mas),r2(r.fu),r.tipo==="falta"?(r.d.x&&r.d.x.falta?faltaNom(r.d.fa):r.fs.mot):"",r.tipo==="falta"?r.nota:"",r.lecubre,r.cubre,r.tr])));
-  hoja(DD,"Día a día",[26,11,5,22,60,9,9,9,9,9,9,12,30,20,20,8],0);
+  /* «Quién cubre»: una sola columna con la frase entera, para que no haya dudas de quién cubre a quién (30/11/2026:
+     con dos columnas «Le cubre» y «Cubre a» juntas, al bajar por la hoja no se veía cuál era cuál) */
+  const cobertura=r=>r.tipo==="falta"?(r.lecubre?"Le cubre "+r.lecubre:r.fs?"Nadie le cubre":""):r.cubre?"Cubre a "+r.cubre+" ("+motNom(r.d.su.mot).toLowerCase()+")":"";
+  const DD=[["Persona","Fecha","Día","Su horario","Lo que pasó","Horas trabajadas","De su jornada","Por sustitución","Extra pagadas","Otras de más","Fuera de presupuesto","Ausencia","Nota de la ausencia","Quién cubre","Trabajos hechos"]];
+  I.P.forEach(p=>p.L.forEach(r=>DD.push([p.w.nombre,r.f,DSEM_C[r.dow],r.esF?"Festivo":horTxt(r.hor),r.txt,r2(r.h),r2(r.jor),r2(r.sj),r2(r.em),r2(r.mas),r2(r.fu),
+    r.tipo==="falta"?(r.d.x&&r.d.x.falta?faltaNom(r.d.fa):motNom(r.fs.mot)):"",r.tipo==="falta"?r.nota:"",cobertura(r),r.tr])));
+  hoja(DD,"Día a día",[26,11,5,22,60,9,9,9,9,9,9,12,30,34,8],0);
   hoja([["Cómo leer este informe"],[],
     ["Días trabajados","Días con horas trabajadas (más de 0 h)."],
     ["Horas trabajadas","Si no se apuntó nada ese día, las de su horario; si se apuntaron a mano en «Horas del día», esas."],
