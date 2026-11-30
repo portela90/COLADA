@@ -103,9 +103,22 @@ const fDM=f=>f.slice(8,10)+"/"+f.slice(5,7);const fDMA=f=>fDM(f)+"/"+f.slice(0,4
 const numSemana=f=>{const d=new Date(f+"T12:00:00");d.setDate(d.getDate()+3-((d.getDay()+6)%7));const y=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-y)/864e5-3+((y.getDay()+6)%7))/7);};
 const pdfTxt=t=>String(t==null?"":t).replace(/[^\x20-\x7E -ÿ–—‘’“”•€]/g,"").trim();
 const durPDF=m=>m==null||m===""?"":durTxt(m);
-/* reparte cada trabajo hecho a quien lo hizo; los demás, a quien le tocaba */
-function quienDe(o){if((o.estado==="hecha"||o.estado==="no_hecha")&&o.hecho_por_n)return[o.hecho_por_n];if(o.todo_equipo)return["Equipo "+(o.equipo||"")];
-  return(o.nombres&&o.nombres.length?o.nombres.map(n=>{const c=(o.cubre||[]).find(x=>x.ausente===n&&x.sustituto);return c?c.sustituto:n;}):["Sin asignar"]);}
+/* A quién se le cuenta cada trabajo en los informes (30/11/2026):
+   - sin hacer: a quien le tocaba (si estaba de baja y alguien le cubría, al que le cubría);
+   - hecho por una persona sola: a quien lo marcó como hecho... salvo que lo marcara el jefe o el encargado por otra
+     persona (no estaba asignado): entonces a la persona que lo tenía (o a la que le cubría). Antes se le contaban al
+     jefe todos los trabajos que marcaba por los demás y al que los había hecho no le salían;
+   - hecho en equipo (varias personas asignadas): cuenta para cada una del equipo.
+   Quién es jefe o encargado: GEST_INF (lo rellena prepGestInf antes de cada informe). */
+let GEST_INF=null;
+async function prepGestInf(){try{const W=await trabajadores();GEST_INF=new Set(W.filter(w=>w.rol==="admin"||w.encargado).map(w=>w.nombre));}catch(e){GEST_INF=GEST_INF||new Set();}}
+function quienDe(o){const asig=[...new Set((o.nombres||[]).map(n=>{const c=(o.cubre||[]).find(x=>x.ausente===n&&x.sustituto);return c?c.sustituto:n;}))];
+  if((o.estado==="hecha"||o.estado==="no_hecha")&&o.hecho_por_n){const por=o.hecho_por_n;
+    if(!o.todo_equipo&&asig.length>1)return asig;
+    if(asig.length===1&&asig[0]!==por&&GEST_INF&&GEST_INF.has(por))return asig;
+    return[por];}
+  if(o.todo_equipo)return["Equipo "+(o.equipo||"")];
+  return asig.length?asig:["Sin asignar"];}
 function datosInforme(O){O=O.filter(o=>!o.no_se_hace);/* los que no se hicieron porque su persona cubría a otra no cuentan */const hechas=O.filter(o=>o.estado==="hecha"),noh=O.filter(o=>o.estado==="no_hecha"),sin=O.filter(o=>o.estado==="pendiente"||o.estado==="en_curso");
   const P={};O.forEach(o=>quienDe(o).forEach(n=>{const p=P[n]=P[n]||{t:0,h:0,no:0,min:0,nm:0};p.t++;if(o.estado==="hecha"){p.h++;if(o.minutos!=null){p.min+=o.minutos;if(!o.tiempo_auto)p.nm++;}}if(o.estado==="no_hecha")p.no++;}));
   const T={};O.filter(o=>o.origen==="fija").forEach(o=>{const t=T[o.titulo]=T[o.titulo]||{n:0,h:0,s:0,nm:0,est:null};t.n++;if(o.estado==="hecha"){t.h++;if(o.minutos!=null&&!o.tiempo_auto){t.s+=o.minutos;t.nm++;}}if(o.minutos_est)t.est=o.minutos_est;});
@@ -147,6 +160,8 @@ async function hacerPDF(O,X,desde,hasta,pr){await libPDF();const H=await horasSe
     doc.setFont("helvetica","bold");doc.setFontSize(14);doc.setTextColor(...(k[0]==="No se pudieron"&&X.noh.length||k[0]==="Sin hacer"&&X.sin.length?[179,38,30]:[22,33,44]));doc.text(pdfTxt(k[1]),cx+bw/2,cy+8,{align:"center"});
     doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(...GR);doc.text(k[0],cx+bw/2,cy+13.5,{align:"center"});});doc.setTextColor(0);y+=44;
   titulo("Por persona");tabla(["Persona","Trabajos","Hechos","No se pudo","Tiempo total","Tiempo medio"],Object.keys(X.P).sort().map(n=>{const p=X.P[n];return[n,p.t,p.h,p.no,durPDF(p.min)||"-",p.nm?durTxt(p.min/p.nm):"-"];}));
+  {const nE=O.filter(o=>!o.no_se_hace&&!o.todo_equipo&&(o.nombres||[]).length>1&&(o.estado==="hecha"||o.estado==="no_hecha")).length;
+   if(nE){doc.setFont("helvetica","italic");doc.setFontSize(8);doc.setTextColor(...GR);doc.text(pdfTxt("Los "+nE+" trabajos hechos en equipo cuentan para cada persona del equipo, por eso la suma por persona es mayor que el total."),M,y-4);doc.setTextColor(0);doc.setFont("helvetica","normal");y+=3;}}
   if(H){titulo("Horas de la semana");tabla(["Persona","Jornada","Horas trabajadas","Extra a mano","Fuera de presupuesto","Por sustitución (justificadas)","Bolsa de la semana (h)"],H.filas);
     if(H.fueraL.length){titulo("Horas fuera de presupuesto, extra y por sustitución, con motivo y trabajos");tabla(["Día","Persona","Fuera (h)","Extra a mano (h)","Por sustitución (h)","Motivo","Trabajos hechos ese día"],H.fueraL);}
     else{doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text(pdfTxt("Esta semana no hay horas fuera de presupuesto ni extra a mano."),M,y);y+=8;}}
@@ -200,7 +215,7 @@ function bajar(blob,nombre){
     setTimeout(()=>URL.revokeObjectURL(u),120000);}}
 async function informe(desde,que){const hasta=sumaD(desde,6);const msg=el("p",{class:"hint",style:"font-size:15px",text:"Leyendo los trabajos…"});const bar=el("div",{class:"bar"},el("i",{style:"width:3%"}));
   const cerrar=dlg("Preparando el informe",el("div",null,[msg,bar]),[]);const pr=(t,p)=>{msg.textContent=t;bar.firstChild.style.width=Math.round(p)+"%";};
-  try{const O=await rpc("ots_rango",{p_tok:S.tok,p_desde:desde,p_hasta:hasta});const X=datosInforme(O);const base="informe-limpieza-semana-"+numSemana(desde)+"-"+desde;
+  try{const O=await rpc("ots_rango",{p_tok:S.tok,p_desde:desde,p_hasta:hasta});await prepGestInf();const X=datosInforme(O);const base="informe-limpieza-semana-"+numSemana(desde)+"-"+desde;
     if(!O.length){cerrar();dlg("Sin trabajos esa semana",el("p",{class:"hint",style:"font-size:15px",text:"Esa semana no tiene trabajos. Usa las flechas ◀ del informe para elegir otra semana. Los datos empiezan el 05/10."}),[{t:"Cerrar",cls:"sec"}]);return;}
     const files=[];
     if(que!=="xlsx"){pr("Montando el PDF…",15);files.push(new File([await hacerPDF(O,X,desde,hasta,pr)],base+".pdf",{type:"application/pdf"}));}
@@ -275,7 +290,7 @@ function bloqueInformeOperario(){
 }
 async function pdfOperarios(ws,tipo,f,conFinde,h){
   const [desde,hasta]=rangoPeriodo(tipo,f,h);
-  const O=await rpc("ots_rango",{p_tok:S.tok,p_desde:desde,p_hasta:hasta});
+  const O=await rpc("ots_rango",{p_tok:S.tok,p_desde:desde,p_hasta:hasta});await prepGestInf();
   await libPDF();
   const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:"mm",format:"a4"}); const M=14;
   const periodo=({dia:"Día",semana:"Semana",mes:"Mes",rango:"Periodo"})[tipo]+": "+fDMA(desde)+(desde!==hasta?" al "+fDMA(hasta):"");
@@ -283,9 +298,11 @@ async function pdfOperarios(ws,tipo,f,conFinde,h){
   const porFecha=(a,b)=>String(a.fecha).localeCompare(String(b.fecha));
   ws.forEach((w,i)=>{
     if(i>0) doc.addPage();
-    const mio=o=>o.hecho_por_n===w.nombre||(o.asignados||[]).includes(w.id);
+    /* los suyos, con la misma regla que el informe semanal (quienDe): lo que hizo, lo que el jefe o el encargado
+       marcaron por él, lo de quien cubría y lo hecho en equipo */
+    const mio=o=>!o.no_se_hace&&quienDe(o).includes(w.nombre);
     const hechas=O.filter(o=>o.estado==="hecha"&&mio(o)&&entreSemana(o)).sort(porFecha);
-    const noH=O.filter(o=>o.estado==="no_hecha"&&((o.nombres||[]).includes(w.nombre)||(o.asignados||[]).includes(w.id))&&entreSemana(o)).sort(porFecha);
+    const noH=O.filter(o=>o.estado==="no_hecha"&&mio(o)&&entreSemana(o)).sort(porFecha);
     const tot=hechas.reduce((s,o)=>s+(o.minutos_est||0),0), sinEst=hechas.filter(o=>!o.minutos_est).length;
     doc.setTextColor(0); doc.setFont("helvetica","bold"); doc.setFontSize(16); doc.text("Informe por operario",M,16);
     doc.setFontSize(12); doc.text(w.nombre,M,24);
