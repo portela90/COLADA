@@ -6,7 +6,7 @@
    · Barras recuperadas en vez de comprarlas nuevas → precio nueva × cantidad − lo que costó recuperarlas.
    · Pistones sacados de ejes agarrotados (24/11/2026): no se pierden → lo que valen en la chatarrería (13v2).
    «¿Cuánto nos ha dado la chatarra?» → lo cobrado en la chatarrería por los pistones (no es ahorro: va aparte).
-   Si no se dice el periodo, este mes. */
+   Si no se dice el periodo, este mes (los pistones perdidos en el taller, este año). */
 function intencionAhorro(q){
   if(/\bchatarr\w*\b/.test(q)&&/\b(dinero|euros?|pagad\w*|pagan|pagaron|cobrad\w*|cobramos|ingres\w*|dado|dio|da|dan|sacado|sacamos)\b/.test(q))return{cat:"chat"};
   if(/\bpiston\w*\b/.test(q)&&(/\bperd\w*\b/.test(q)||/\b(ido|van|mandado|mandamos|enviado|enviados)\b.*\btaller\b/.test(q))&&!/\bahorr\w*\b/.test(q))return{cat:"perd"};
@@ -22,7 +22,9 @@ function datosAhorro(d,h){
   const sal=typeof pistSalvados==="function"?pistSalvados(d,h):[];
   const tE=ejes.reduce((s,x)=>s+x.eur,0),tP=P.ahorro,tB=barras.reduce((s,x)=>s+x.eur,0),tS=sal.reduce((s,x)=>s+x.eur,0);
   return{ejes,P,barras,sal,tE,tP,tB,tS,tot:tE+tP+tB+tS};}
-function pintaAhorro(I,P0,H){const {frase,nota,ent,lista,it}=H;const per=P0.def?{d:hoy().slice(0,7)+"-01",h:hoy(),t:"este mes"}:P0;
+function pintaAhorro(I,P0,H){const {frase,nota,ent,lista,it}=H;/* los pistones perdidos en el taller se cuentan, si no se dice el periodo, en el año (30/11/2026: «cuántos pistones se han
+     perdido en el taller» daba «este mes, ninguno» y no servía) */
+  const per=P0.def?(I.ah.cat==="perd"?{d:hoy().slice(0,4)+"-01-01",h:hoy(),t:"este año"}:{d:hoy().slice(0,7)+"-01",h:hoy(),t:"este mes"}):P0;
   const D=datosAhorro(per.d,per.h),cat=I.ah.cat;
   const nE=D.ejes.length,sinE=D.ejes.filter(x=>!x.eur).length;
   const fE=()=>{if(!nE){frase(cap(per.t)+" no se ha recuperado ningún eje en planta, así que en ejes no hay ahorro.");return;}

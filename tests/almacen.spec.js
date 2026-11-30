@@ -2172,6 +2172,22 @@ test('Pistones perdidos en el taller: ejes enviados con el pistón agarrotado, c
   expect(err).toEqual([]);
 });
 
+test('Pistones perdidos en el taller sin decir el periodo: cuenta el año, no el mes', async ({ page }) => {
+  const err = await vigila(page);
+  await page.addInitScript(() => { let d; Object.defineProperty(window, '__D', { configurable: true, get: () => d, set: v => { d = v;
+    v.cat.app.articulos.find(a => a.id === 'pist-80').kgPieza = 4;
+    const k = Object.keys(v.rep)[0], f = new Date().getFullYear() + '-01-01';
+    v.rep[k].items.push({ id: 'rp1', eje: '3.2.B-7', desp: 'PISTON 80 AGARROTADO', alta: f, env: f, res: 'ok' }); } }); });
+  await page.goto(url); await page.waitForTimeout(1500);
+  await page.evaluate(() => [...document.querySelectorAll('#tabs button')].find(b => b.textContent.includes('Más')).click());
+  await page.locator('.tile .tt', { hasText: /^Consultas$/ }).click(); await page.waitForTimeout(300);
+  await page.fill('#bdQ', 'Cuántos pistones se an perdido en el taller'); await page.waitForTimeout(400);
+  const r = (await page.locator('#bdRes').innerText()).replace(/\s+/g, ' ');
+  expect(r).toMatch(/Este año se han mandado al taller \d+ ejes? con el pistón agarrotado/); expect(r).toContain("3.2.B-7 · Ø 80");
+  expect(r).not.toContain('Este mes no se ha mandado');
+  expect(err).toEqual([]);
+});
+
 test('Pesar los cajones de chatarra: solo los kilos de cada cajón, sin sacar nada', async ({ page }) => {
   const err = await vigila(page);
   await page.addInitScript(() => { let d; Object.defineProperty(window, '__D', { configurable: true, get: () => d, set: v => { d = v;
