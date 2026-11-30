@@ -136,9 +136,9 @@ async function horasSemana(desde,hasta,O){
     const c=w.horas_contrato!=null&&w.horas_contrato!==""?+w.horas_contrato:35;
     let Wt=0,paid=0,exc=0,fu=0,sjT=0;
     dias.forEach(f=>{const x=RH[w.id+"|"+f];const esF=FES.has(f);const esp=horasTramos((w.horario||{})[diaClave(f)]||[]);const su=sustDe(SU,W,w.id,f);
-      const def=esF?0:Math.max(esp,su?su.h:0);const fa=x?x.falta:null;const h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:def);const sj=horasPorSust(esp,su,esF,h);sjT+=sj;
+      const def=esF?0:Math.max(esp,su?su.h:0);const fa=faltaDia(x,SU,w.id,f);const h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:def);const sj=horasPorSust(esp,su,esF,h);sjT+=sj;
       const em=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;const fz=x?(+x.fuera||0):0;
-      if(fa==="baja"||fa==="vacaciones"||(esF&&h===0))exc+=esp;
+      if(faltaNoResta(fa)||(esF&&h===0))exc+=esp;
       Wt+=h;paid+=em;fu+=fz;
       if(fz>0||em>0||sj>0){const tr=O.filter(o=>o.fecha===f&&o.estado==="hecha"&&o.hecho_por_n===w.nombre).map(o=>o.titulo+(o.minutos!=null?" ("+durTxt(o.minutos)+")":"")).join(" · ");
         fueraL.push([fCorta(f),w.nombre,dec(fz),dec(em),dec(sj),[sj?sustTxt(su):"",(x&&x.nota)||""].filter(Boolean).join(" · "),tr||"—"]);}});

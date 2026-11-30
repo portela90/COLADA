@@ -61,7 +61,7 @@ function invJornadas(W,R,FE,SU,d0,d1){const FES=new Set((FE||[]).map(x=>x.fecha)
   const lim=d1<hoyISO()?d1:hoyISO();const out={};
   W.filter(w=>w.activo&&w.rol!=="admin"&&w.jornada!=="externo").forEach(w=>{const o=out[w.nombre]={w,min:0,dias:0,faltas:0,D:{}};
     for(let f=d0;f<=lim;f=sumaD(f,1)){const x=RH[w.id+"|"+f],esF=FES.has(f),own=horasTramos((w.horario||{})[diaClave(f)]||[]),su=sustDe(SU,W,w.id,f);
-      const h=x&&x.falta?0:(x&&x.trabajadas!=null?+x.trabajadas:(esF?0:Math.max(own,su?su.h:0)));o.min+=h*60;if(h>0)o.dias++;if(x&&x.falta)o.faltas++;o.D[f]=h*60;}});
+      const fa=faltaDia(x,SU,w.id,f),h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:(esF?0:Math.max(own,su?su.h:0)));o.min+=h*60;if(h>0)o.dias++;if(fa)o.faltas++;o.D[f]=h*60;}});
   return out;}
 
 /* todos los cálculos del periodo */

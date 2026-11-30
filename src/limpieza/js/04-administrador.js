@@ -4,7 +4,7 @@ function campoTiempo(v,on){let val=v||"";const i=el("input",{type:"number",input
   i.oninput=()=>{val=i.value;on(i.value?parseInt(i.value,10):null);pc();};pc();return el("div",null,[i,ch]);}
 
 /* faltas, bajas y sustituciones */
-const MOTIVOS=["Baja","Vacaciones","Permiso","Otro"];
+const MOTIVOS=["Baja","Vacaciones","Permiso","Formación","Otro"];
 async function formSust(s0,re){const L=await trabajadores();const s=Object.assign({motivo:"Baja",desde:hoyISO(),hasta:hoyISO()},JSON.parse(JSON.stringify(s0)));
   const chA=chipsTrab(L,s.ausente?[s.ausente]:[],false),chS=chipsTrab(L,s.sustituto?[s.sustituto]:[],false);
   const mot=el("div",{class:"chips"});const pm=()=>{mot.textContent="";MOTIVOS.concat(s.motivo==="Horas extra"?["Horas extra"]:[]).forEach(k=>mot.appendChild(el("button",{type:"button",class:"chip","aria-pressed":String(s.motivo===k),text:k,onclick:()=>{s.motivo=k;pm();}})));};pm();
@@ -99,26 +99,36 @@ const horasTramos=tr=>(tr||[]).reduce((t,r)=>t+(HM(r[1])-HM(r[0]))/60,0);
 async function sustRango(d,h){try{return await rpc("sust_rango",{p_tok:S.tok,p_desde:d,p_hasta:h})||[];}catch(e){return[];}}
 function sustDe(SU,W,wid,f){let r=null;(SU||[]).forEach(s=>{if(s.sustituto!==wid||s.motivo==="Horas extra"||f<s.desde||f>s.hasta)return;
     const a=W.find(x=>x.id===s.ausente);const h=a?horasTramos((a.horario||{})[diaClave(f)]||[]):0;
-    if(!r||h>r.h)r={h,aus:s.ausente_n||(a&&a.nombre)||"?",mot:s.motivo||"Falta"};});return r;}
+    if(!r||h>r.h)r={h,aus:s.ausente_n||(a&&a.nombre)||"?",aid:s.ausente,mot:s.motivo||"Falta",nota:s.nota||"",sid:s.id};});return r;}
+/* 30/11/2026: la falta de cada día. Antes solo contaba la de «Horas del día»; las de «Equipo › Faltas y sustituciones»
+   no, y quien estaba de baja salía con sus horas trabajadas. Ahora: la de «Horas del día» si está; si ese día se
+   apuntaron a mano las horas trabajadas, no hay falta; si no se apuntó nada, la de «Faltas y sustituciones». */
+const FALTA_MOT={"Baja":"baja","Vacaciones":"vacaciones","Permiso":"permiso","Formación":"formacion","Otro":"otro"};
+function faltaSust(SU,wid,f){let r=null;(SU||[]).forEach(s=>{if(r||s.ausente!==wid||s.motivo==="Horas extra"||s.borrado||f<s.desde||f>s.hasta)return;
+  r={fa:FALTA_MOT[s.motivo]||"otro",mot:s.motivo||"Falta",nota:String(s.nota||"").trim(),sust:s.sustituto_n||null,s};});return r;}
+function faltaDia(x,SU,wid,f){if(x&&x.falta)return x.falta;if(x&&x.trabajadas!=null)return null;const s=faltaSust(SU,wid,f);return s?s.fa:null;}
+/* faltas que no restan de la bolsa (no se le piden esas horas): baja, vacaciones, permiso y formación (30/11/2026: el permiso
+   tampoco resta, lo decidió Cristian). Restan «compensa» (se paga con la bolsa) y «otra falta» (huelga…) */
+const faltaNoResta=fa=>fa==="baja"||fa==="vacaciones"||fa==="permiso"||fa==="formacion";
 /* own = horas de su horario; su = sustDe(...); h = horas que cuentan ese día. Devuelve las horas de sustitución */
 const horasPorSust=(own,su,esF,h)=>su&&!esF?Math.max(0,Math.min(h,su.h)-own):0;
 const sustTxt=su=>"Sustituye a "+su.aus+" ("+String(su.mot).toLowerCase()+")";
-const FALTAS_H=[["","Ninguna"],["baja","Baja"],["vacaciones","Vacaciones"],["permiso","Permiso"],["compensa","Compensa horas (bolsa)"],["otro","Otra falta"]];
+const FALTAS_H=[["","Ninguna"],["baja","Baja"],["vacaciones","Vacaciones"],["permiso","Permiso"],["formacion","Formación"],["compensa","Compensa horas (bolsa)"],["otro","Otra falta"]];
 const numH=s=>{const n=parseFloat(String(s==null?"":s).replace(",","."));return isFinite(n)?n:null;};
 /* Una fila por persona: lo guardado, o su horario normal si no hay nada guardado */
 async function formHorasDia(f,re){let L,FE,SU;try{[L,FE,SU]=await Promise.all([rpc("horas_dia_leer",{p_tok:S.tok,p_fecha:f}),rpc("festivos_listar",{p_tok:S.tok}),sustRango(f,f)]);}catch(e){toast(e.message);return;}
   try{const EXT=new Set((await trabajadores()).filter(w=>w.jornada==="externo").map(w=>w.id));L=L.filter(x=>!EXT.has(x.id));}catch(e){}
   const esFes=FE.some(x=>x.fecha===f);
   const WD=L.map(x=>({id:x.id,nombre:x.nombre,horario:{[diaClave(f)]:x.horario||[]}}));
-  const filas=L.map(x=>{const hor=x.horario||[];const own=horasTramos(hor);const su=sustDe(SU,WD,x.id,f);const def=esFes?0:Math.max(own,su?su.h:0);const sj=horasPorSust(own,su,esFes,def);
-    return{id:x.id,nombre:x.nombre,hor:(hor.length?horTxt(hor):"Libra")+(su?" · "+sustTxt(su)+(sj?": "+dec(sj)+" h por sustitución, justificadas":""):""),cambio:x.trabajadas!=null,
-      tra:String(x.trabajadas!=null?x.trabajadas:def),fu:String(x.fuera||0),fa:x.falta||"",em:x.extra_mano!=null?String(x.extra_mano):"",bc:"",nota:x.nota||""};});
+  const filas=L.map(x=>{const hor=x.horario||[];const own=horasTramos(hor);const su=sustDe(SU,WD,x.id,f);const fs=!x.falta&&x.trabajadas==null?faltaSust(SU,x.id,f):null;const def=fs?0:esFes?0:Math.max(own,su?su.h:0);const sj=horasPorSust(own,su,esFes,def);
+    return{id:x.id,nombre:x.nombre,hor:(hor.length?horTxt(hor):"Libra")+(fs?" · Falta: "+fs.mot+(fs.nota?" ("+fs.nota+")":""):"")+(su?" · "+sustTxt(su)+(sj?": "+dec(sj)+" h por sustitución, justificadas":""):""),cambio:x.trabajadas!=null,
+      tra:String(x.trabajadas!=null?x.trabajadas:def),fu:String(x.fuera||0),fa:x.falta||(fs?fs.fa:""),em:x.extra_mano!=null?String(x.extra_mano):"",bc:"",nota:x.nota||""};});
   const fila=r=>el("div",{class:"ot"},[el("div",{class:"t",text:r.nombre}),el("div",{class:"d",text:"Horario: "+r.hor}),
     el("div",{class:"row"},[fld("Horas trabajadas",inp(r.tra,v=>{r.tra=v;r.cambio=true;},{inputmode:"decimal"})),fld("De ellas, fuera de presupuesto",inp(r.fu,v=>r.fu=v,{inputmode:"decimal"}))]),
     fld("Extra a mano (opcional)",inp(r.em,v=>r.em=v,{inputmode:"decimal"})),
     fld("Motivo de las horas fuera de presupuesto o extra (para tu jefa). Obligatorio si pones horas",inp(r.nota,v=>r.nota=v)),
     fld("Falta (si no ha venido)",sel(FALTAS_H,r.fa,v=>r.fa=v))]);
-  const cuerpo=el("div",null,[el("p",{class:"hint",text:(esFes?"Es festivo: lo que pase de sus horas normales cuenta como extra festivo. ":"")+"«Extra a mano»: horas que se pagan como extra. Lo que pase de 35 h a la semana va a la bolsa sola, y un día libre sin baja ni vacaciones resta de la bolsa. «Compensa horas (bolsa)»: no viene y se le paga con las horas que tiene guardadas en la bolsa. "+"Aparecen sus horas de horario (en festivo, 0 h); quien cubre a otro, las del que falta si son más. Cambia solo a quien haya trabajado distinto. Lo trabajado en festivo cuenta como extra. «Fuera de presupuesto» son horas de ese día que no paga el servicio."}),...filas.map(fila)]);
+  const cuerpo=el("div",null,[el("p",{class:"hint",text:(esFes?"Es festivo: lo que pase de sus horas normales cuenta como extra festivo. ":"")+"«Extra a mano»: horas que se pagan como extra. Lo que pase de 35 h a la semana va a la bolsa sola, y un día libre sin baja, vacaciones, permiso ni formación resta de la bolsa. «Compensa horas (bolsa)»: no viene y se le paga con las horas que tiene guardadas en la bolsa. "+"Aparecen sus horas de horario (en festivo, 0 h); quien cubre a otro, las del que falta si son más. Cambia solo a quien haya trabajado distinto. Lo trabajado en festivo cuenta como extra. «Fuera de presupuesto» son horas de ese día que no paga el servicio."}),...filas.map(fila)]);
   dlg("Horas del día · "+fLarga(f),cuerpo,[{t:"Cancelar",cls:"sec"},{t:"Guardar",fn:async()=>{const items=[];
     for(const r of filas){let tra=numH(r.tra);const fu=numH(r.fu)||0;const fa=r.fa||null;
       if(fa&&tra==null)tra=0;
@@ -141,47 +151,52 @@ async function horasDetalleCSV(mes){const[y,m]=mes.slice(0,7).split("-").map(Num
   for(let f=ini;f<=lim;f=(()=>{const d=new Date(f+"T12:00:00");d.setDate(d.getDate()+1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");})()){
     W.filter(w=>w.activo&&w.rol!=="admin"&&w.jornada!=="externo").forEach(w=>{const x=RH[w.id+"|"+f];const esF=FES.has(f);
       const own=horasTramos((w.horario||{})[diaClave(f)]||[]);const su=sustDe(SU,W,w.id,f);
-      const def=esF?0:Math.max(own,su?su.h:0);const h=x&&x.falta?0:(x&&x.trabajadas!=null?+x.trabajadas:def);
+      const def=esF?0:Math.max(own,su?su.h:0);const h=faltaDia(x,SU,w.id,f)?0:(x&&x.trabajadas!=null?+x.trabajadas:def);
       const fu=x?(+x.fuera||0):0,em=x?(+x.extra_mano||0):0,sj=horasPorSust(own,su,esF,h);if(!fu&&!em&&!sj)return;
       filas.push([f,w.nombre,w.jornada==="parcial"?"Parcial":w.jornada==="completa"?"Completa":"Sin poner",dec(h),dec(fu),dec(em),dec(sj),[sj?sustTxt(su):"",x&&x.nota||""].filter(Boolean).join(" · "),(TR[f+"|"+w.nombre]||[]).join(" · ")]);});}
   const txt="﻿"+filas.map(r=>r.map(csvCel).join(";")).join("\r\n");
   const a=el("a",{href:URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"})),download:"horas_detalle_"+ym+".csv"});
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
 /* Excel mensual. Jornada completa: bolsa de horas. Cada semana (lunes a domingo) se compara lo trabajado, menos lo pagado como extra a mano,
-   con sus 35 h (menos las bajas y vacaciones de ese periodo). Lo que sobra va a la bolsa y lo que falta resta. Saldo inicial 0 el 5/10/2026.
+   con sus 35 h (menos las bajas, vacaciones, permisos y formación de ese periodo). Lo que sobra va a la bolsa y lo que falta resta. Saldo inicial 0 el 5/10/2026.
    Una semana se cuenta en el mes de su domingo. Jornada parcial: de momento sin bolsa ni extras. */
 const BOLSA_DESDE="2026-10-01";/* desde aquí se cuentan las horas extra */
 const BOLSA_INICIO="2026-10-05";/* la bolsa empieza el lunes con saldo 0; la semana de transición no resta */
-async function horasMesExcel(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);const ym=y+"-"+String(m).padStart(2,"0");
+/* datosMes: los cálculos del mes (los usan el Excel de horas y el informe mensual para el jefe, para que den lo mismo) */
+async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);const ym=y+"-"+String(m).padStart(2,"0");
   const nd=new Date(y,m,0).getDate();const ini=ym+"-01",fin=ym+"-"+String(nd).padStart(2,"0");
-  let W,R,FE,SU;try{[W,R,FE,SU]=await Promise.all([trabajadores(true),rpc("horas_rango",{p_tok:S.tok,p_desde:ini<BOLSA_DESDE?ini:BOLSA_DESDE,p_hasta:fin}),rpc("festivos_listar",{p_tok:S.tok}),sustRango(ini<BOLSA_DESDE?ini:BOLSA_DESDE,fin)]);}catch(e){toast(e.message);return;}
+  const[W,R,FE,SU]=await Promise.all([trabajadores(true),rpc("horas_rango",{p_tok:S.tok,p_desde:ini<BOLSA_DESDE?ini:BOLSA_DESDE,p_hasta:fin}),rpc("festivos_listar",{p_tok:S.tok}),sustRango(ini<BOLSA_DESDE?ini:BOLSA_DESDE,fin)]);
   const FES=new Set(FE.map(x=>x.fecha));const RH={};R.forEach(x=>RH[x.trabajador+"|"+x.fecha]=x);
   const addDia=(f,n)=>{const d=new Date(f+"T12:00:00");d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
   const dd=(w,f)=>{const x=RH[w.id+"|"+f];const esF=FES.has(f);const own=horasTramos((w.horario||{})[diaClave(f)]||[]);const su=sustDe(SU,W,w.id,f);
-    const def=esF?0:Math.max(own,su?su.h:0);const fa=x?x.falta:null;
+    const def=esF?0:Math.max(own,su?su.h:0);const fa=faltaDia(x,SU,w.id,f);
     const h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:def);const em=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;
-    return{x,esF,def,esp:own,fa,h,em,fu:x?(+x.fuera||0):0,sj:horasPorSust(own,su,esF,h),dow:new Date(f+"T12:00:00").getDay()};};
+    return{x,esF,def,esp:own,fa,h,em,fu:x?(+x.fuera||0):0,sj:horasPorSust(own,su,esF,h),su,dow:new Date(f+"T12:00:00").getDay()};};
   const lim=fin<hoyISO()?fin:hoyISO();/* solo días ya pasados: no se cuentan los que faltan por llegar */
   const diasDesde=[];for(let f=BOLSA_DESDE;f<=lim;f=addDia(f,1))diasDesde.push(f);
-  const filas=[["Nombre","Jornada","Horas de contrato","Horas trabajadas","Horas normales","Extra a mano entre semana","Extra a mano sábado","Extra a mano festivo y domingo","Fuera de presupuesto (h)","Horas por sustitución (justificadas)","Bolsa al inicio del mes (h)","Variación de la bolsa (h)","Bolsa al final del mes (h)","Días de baja","Días de vacaciones","Días de permiso","Días compensando bolsa","Días de otra falta"]];
+  const B={};/* bolsa de cada persona de jornada completa: {ini, dl, fin} */
+  const filas=[["Nombre","Jornada","Horas de contrato","Horas trabajadas","Horas normales","Extra a mano entre semana","Extra a mano sábado","Extra a mano festivo y domingo","Fuera de presupuesto (h)","Horas por sustitución (justificadas)","Bolsa al inicio del mes (h)","Variación de la bolsa (h)","Bolsa al final del mes (h)","Días de baja","Días de vacaciones","Días de permiso","Días compensando bolsa","Días de otra falta","Días de formación"]];
   W.filter(w=>w.activo&&w.rol!=="admin"&&w.jornada!=="externo").sort((a,b)=>a.nombre.localeCompare(b.nombre,"es")).forEach(w=>{
     const thr=w.horas_contrato!=null&&w.horas_contrato!==""?+w.horas_contrato:null;
-    if(w.jornada!=="completa"){let Wp=0,fu=0,sj=0,bj=0,vc=0,pm=0,cb=0,ot=0;
-      for(let f=ini;f<=lim;f=addDia(f,1)){const d=dd(w,f);Wp+=d.h;fu+=d.fu;sj+=d.sj;if(d.fa==="baja")bj++;else if(d.fa==="vacaciones")vc++;else if(d.fa==="permiso")pm++;else if(d.fa==="compensa")cb++;else if(d.fa==="otro")ot++;}
-      filas.push([w.nombre,"Parcial",thr==null?"":thr,dec(Wp),dec(Wp),"—","—","—",dec(fu),dec(sj),"—","—","—",bj,vc,pm,cb,ot]);return;}
-    const c=thr==null?35:thr;let bolsa=0;const M={W:0,nor:0,ew:0,sa:0,fes:0,fu:0,sj:0,dl:0,ini:null,bj:0,vc:0,pm:0,cb:0,ot:0};let wk=null;
+    if(w.jornada!=="completa"){let Wp=0,fu=0,sj=0,bj=0,vc=0,pm=0,cb=0,ot=0,fm=0;
+      for(let f=ini;f<=lim;f=addDia(f,1)){const d=dd(w,f);Wp+=d.h;fu+=d.fu;sj+=d.sj;if(d.fa==="baja")bj++;else if(d.fa==="vacaciones")vc++;else if(d.fa==="permiso")pm++;else if(d.fa==="compensa")cb++;else if(d.fa==="otro")ot++;else if(d.fa==="formacion")fm++;}
+      filas.push([w.nombre,"Parcial",thr==null?"":thr,dec(Wp),dec(Wp),"—","—","—",dec(fu),dec(sj),"—","—","—",bj,vc,pm,cb,ot,fm]);return;}
+    const c=thr==null?35:thr;let bolsa=0;const M={W:0,nor:0,ew:0,sa:0,fes:0,fu:0,sj:0,dl:0,ini:null,bj:0,vc:0,pm:0,cb:0,ot:0,fm:0};let wk=null;
     const cierra=f=>{const cap=c*wk.n/7-wk.exc;const neto=wk.W-wk.paid;const dl=wk.ini<BOLSA_INICIO?0:neto-cap;const antes=bolsa;bolsa+=dl;
-      if(f.slice(0,7)===ym){M.W+=wk.W;M.nor+=Math.min(neto,cap);M.ew+=wk.ew;M.sa+=wk.sa;M.fes+=wk.fes;M.fu+=wk.fu;M.dl+=dl;M.bj+=wk.b;M.vc+=wk.v;M.pm+=wk.p;M.cb+=wk.c;M.ot+=wk.o;if(M.ini===null)M.ini=antes;}
+      if(f.slice(0,7)===ym){M.W+=wk.W;M.nor+=Math.min(neto,cap);M.ew+=wk.ew;M.sa+=wk.sa;M.fes+=wk.fes;M.fu+=wk.fu;M.dl+=dl;M.bj+=wk.b;M.vc+=wk.v;M.pm+=wk.p;M.cb+=wk.c;M.ot+=wk.o;M.fm+=wk.fm;if(M.ini===null)M.ini=antes;}
       wk=null;};
     for(let f=ini;f<=lim;f=addDia(f,1))M.sj+=dd(w,f).sj;/* las de sustitución se cuentan por día del mes (en la bolsa ya van dentro de lo trabajado) */
     diasDesde.forEach(f=>{const d=dd(w,f);
-      if(!wk)wk={ini:f,W:0,n:0,paid:0,exc:0,ew:0,sa:0,fes:0,fu:0,b:0,v:0,p:0,c:0,o:0};wk.n++;
-      if(d.fa==="baja"||d.fa==="vacaciones"||(d.esF&&d.h===0))wk.exc+=d.esp;/* bajas, vacaciones y festivo sin trabajar no restan; «compensa» sí resta: se paga con la bolsa */
-      if(d.fa==="baja")wk.b++;else if(d.fa==="vacaciones")wk.v++;else if(d.fa==="permiso")wk.p++;else if(d.fa==="compensa")wk.c++;else if(d.fa==="otro")wk.o++;
+      if(!wk)wk={ini:f,W:0,n:0,paid:0,exc:0,ew:0,sa:0,fes:0,fu:0,b:0,v:0,p:0,c:0,o:0,fm:0};wk.n++;
+      if(faltaNoResta(d.fa)||(d.esF&&d.h===0))wk.exc+=d.esp;/* bajas, vacaciones, permisos, formación y festivo sin trabajar no restan; «compensa» sí resta: se paga con la bolsa */
+      if(d.fa==="baja")wk.b++;else if(d.fa==="vacaciones")wk.v++;else if(d.fa==="permiso")wk.p++;else if(d.fa==="compensa")wk.c++;else if(d.fa==="otro")wk.o++;else if(d.fa==="formacion")wk.fm++;
       wk.W+=d.h;wk.paid+=d.em;wk.fu+=d.fu;
       if(d.em>0){if(d.esF||d.dow===0)wk.fes+=d.em;else if(d.dow===6)wk.sa+=d.em;else wk.ew+=d.em;}
       if(d.dow===0)cierra(f);});
-    filas.push([w.nombre,"Completa",c,dec(M.W),dec(M.nor),dec(M.ew),dec(M.sa),dec(M.fes),dec(M.fu),dec(M.sj),dec(M.ini==null?bolsa:M.ini),dec(M.dl),dec(bolsa),M.bj,M.vc,M.pm,M.cb,M.ot]);});
+    B[w.id]={ini:M.ini==null?bolsa:M.ini,dl:M.dl,fin:bolsa};
+    filas.push([w.nombre,"Completa",c,dec(M.W),dec(M.nor),dec(M.ew),dec(M.sa),dec(M.fes),dec(M.fu),dec(M.sj),dec(M.ini==null?bolsa:M.ini),dec(M.dl),dec(bolsa),M.bj,M.vc,M.pm,M.cb,M.ot,M.fm]);});
+  return{ym,ini,fin,lim,W,SU,FES,RH,dd,addDia,filas,B};}
+async function horasMesExcel(mes){let D;try{D=await datosMes(mes);}catch(e){toast(e.message);return;}const{filas,ym}=D;
   const txt="﻿"+filas.map(r=>r.map(csvCel).join(";")).join("\r\n");
   const a=el("a",{href:URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"})),download:"horas_"+ym+".csv"});
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
@@ -263,7 +278,7 @@ function formAviso(a0,re){const a=Object.assign({fecha:hoyISO(),activo:true},a0)
   bot.push({t:"Guardar",fn:async()=>{await rpc("aviso_guardar",{p_tok:S.tok,p:{id:a.id||null,titulo:a.titulo,descripcion:a.descripcion,fecha:a.fecha,activo:a.activo}});toast("Guardado");re();}});
   dlg(a.id?"Editar aviso":"Nuevo aviso",el("div",null,[fld("Título",inp(a.titulo,v=>a.titulo=v)),fld("Texto",area(a.descripcion,v=>a.descripcion=v)),fld("Hasta el día",inp(a.fecha,v=>a.fecha=v,{type:"date"})),
     el("label",{style:"display:flex;gap:8px;align-items:center"},[el("input",{type:"checkbox",checked:a.activo,onchange:e=>a.activo=e.target.checked}),"Visible"])]),bot);}
-async function vResumen(v){S.rs=S.rs||7;const des=sumaD(hoyISO(),-(S.rs-1)),has=hoyISO();v.appendChild(bloqueInforme()); v.appendChild(bloqueInformeOperario());
+async function vResumen(v){S.rs=S.rs||7;const des=sumaD(hoyISO(),-(S.rs-1)),has=hoyISO();v.appendChild(bloqueInforme()); if(esAdm())v.appendChild(bloqueInformeMes()); v.appendChild(bloqueInformeOperario());
   v.appendChild(el("div",{class:"chips",style:"margin:0 0 12px"},[[7,"7 días"],[30,"30 días"]].map(([k,t])=>el("button",{class:"chip","aria-pressed":String(S.rs===k),text:t,onclick:()=>{S.rs=k;pinta();}}))));
   const box=el("div",null,el("div",{class:"empty",text:"Cargando…"}));v.appendChild(box);v.appendChild(bloqueCopia());
   try{const [O,X]=await Promise.all([rpc("ots_rango",{p_tok:S.tok,p_desde:des,p_hasta:has}),Promise.resolve(null)]);box.textContent="";

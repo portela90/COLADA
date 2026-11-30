@@ -15,7 +15,7 @@ const INV_HQ=[["fuera",/(fuera de presupuesto|presupuesto)/],["extra",/\bextras?
   ["horario",/(que horario|su horario|horario de|horarios|que turno tiene|en que turno (esta|trabaja)|turno de cada)/],
   ["dias",/(dias? (ha |han |he )?trabaj|cuantos dias|ha trabajado|han trabajado|horas trabajadas|que dias (ha |han )?(venido|trabajado)|jornadas? trabajad|\b(ha|han|a|an|he) trabajad|\brefuerzos?\b|\btrabaj(a|an|o) (los|el|en) (finde|fines|fin de semana|sabados?|domingos?)|cuantos (sabados|domingos|findes|fines de semana)|(horas|dias) de (manana finde|manana|tarde|noche|partido))/]];
 function invHorasQ(t){const x=INV_HQ.find(([,re,no])=>re.test(t)&&!(no&&no.test(t)));return x?x[0]:null;}
-const INV_FALTA_N={baja:"Baja",vacaciones:"Vacaciones",permiso:"Permiso",compensa:"Compensa horas (bolsa)",otro:"Otra falta"};
+const INV_FALTA_N={baja:"Baja",vacaciones:"Vacaciones",permiso:"Permiso",formacion:"Formación",compensa:"Compensa horas (bolsa)",otro:"Otra falta"};
 /* «octubre» → «en octubre»; «este mes», «el 12/11/2026», «desde el…» se quedan igual */
 const invEnP=t=>/^(el|la|los|las|este|esta|estos|del|desde|hoy|ayer)\b/.test(t)?t:"en "+t;
 const invHd1=h=>{const v=Math.round((h||0)*10)/10;return String(v).replace(".",",")+" h";};
@@ -23,14 +23,14 @@ const invHd1=h=>{const v=Math.round((h||0)*10)/10;return String(v).replace(".","
 function invHorasDias(C,d0,d1){const ck=d0+"|"+d1;C._hd=C._hd||{};if(C._hd[ck])return C._hd[ck];const FES=new Set((C.FE||[]).map(x=>x.fecha)),RH={};(C.RH||[]).forEach(x=>RH[x.trabajador+"|"+x.fecha]=x);
   const lim=d1<hoyISO()?d1:hoyISO();const W=(C.W||[]).filter(w=>w.activo!==false&&w.rol!=="admin"&&w.jornada!=="externo");const out={};
   W.forEach(w=>{const L=out[w.nombre]={w,D:[]};for(let f=d0;f<=lim;f=sumaD(f,1)){const x=RH[w.id+"|"+f],esF=FES.has(f),own=horasTramos((w.horario||{})[diaClave(f)]||[]),su=sustDe(C.SUH||[],C.W,w.id,f);
-    const def=esF?0:Math.max(own,su?su.h:0),fa=x&&x.falta||null,h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:def),em=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;
+    const def=esF?0:Math.max(own,su?su.h:0),fa=faltaDia(x,C.SUH||[],w.id,f),h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:def),em=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;
     const dw=new Date(f+"T12:00:00").getDay(),tu=((dw===0||dw===6)?w.turno_finde:w.turno_semana)||w.turno_semana||"";
     L.D.push({f,dow:dw,tu,esF,own,def,fa,h,em,fu:x?(+x.fuera||0):0,sj:horasPorSust(own,su,esF,h),su,nota:x&&x.nota||""});}});
   return C._hd[ck]=out;}
 /* saldo de la bolsa al cerrar la última semana que acaba (domingo) antes o el día «hasta» */
 function invBolsa(C,w,hasta){if(w.jornada!=="completa")return null;const c=w.horas_contrato!=null&&w.horas_contrato!==""?+w.horas_contrato:35;
   const P=invHorasDias(C,BOLSA_DESDE,hasta)[w.nombre];if(!P)return null;let bolsa=0,wk=null;
-  P.D.forEach(d=>{if(!wk)wk={ini:d.f,W:0,n:0,paid:0,exc:0};wk.n++;if(d.fa==="baja"||d.fa==="vacaciones"||(d.esF&&d.h===0))wk.exc+=d.own;wk.W+=d.h;wk.paid+=d.em;
+  P.D.forEach(d=>{if(!wk)wk={ini:d.f,W:0,n:0,paid:0,exc:0};wk.n++;if(faltaNoResta(d.fa)||(d.esF&&d.h===0))wk.exc+=d.own;wk.W+=d.h;wk.paid+=d.em;
     if(d.dow===0){const cap=c*wk.n/7-wk.exc;bolsa+=wk.ini<BOLSA_INICIO?0:(wk.W-wk.paid)-cap;wk=null;}});
   return bolsa;}
 /* contestar una pregunta de horas */
