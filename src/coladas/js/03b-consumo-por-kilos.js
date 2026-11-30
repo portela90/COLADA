@@ -23,7 +23,7 @@ function coladasConResto(){const S=saldos(),ms=todosMovs();
     .map(l=>({l,kg:Math.round(S[l.id].kg)}));}
 async function ajustarResto(x){const sobra=x.kg>0;
   const ok=await confirmar(x.l.nombre+" ya no tiene fardos, pero en la app le "+(sobra?"sobran ":"faltan ")+fmt(Math.abs(x.kg))+" kg: los fardos pesados "+(sobra?"suman menos":"suman más")+" que el albarán.\n\nSe apunta un ajuste de "+(sobra?"−":"+")+fmt(Math.abs(x.kg))+" kg para dejarla a cero. Así la diferencia queda registrada.",{titulo:"Ajustar "+x.l.nombre,ok:"Apuntar ajuste"});
-  if(!ok)return;const r={i:uid("m"),t:"A",f:hoy(),fa:0,kg:Math.abs(x.kg),n:"Diferencia de peso al acabar la colada ("+(sobra?"los fardos pesaron ":"los fardos pesaron ")+fmt(Math.abs(x.kg))+" kg "+(sobra?"menos":"más")+" que el albarán)"};
+  if(!ok)return;const r={i:uid("m"),t:"A",f:hoy(),fa:0,kg:Math.abs(x.kg),mot:"peso",n:"Diferencia de peso al acabar la colada ("+(sobra?"los fardos pesaron ":"los fardos pesaron ")+fmt(Math.abs(x.kg))+" kg "+(sobra?"menos":"más")+" que el albarán)"};
   if(sobra)r.o=x.l.id;else r.d=x.l.id;
   try{await addMovs([r]);toast("Ajuste apuntado");}catch(e){toast("No se pudo guardar");}}
 function cardRestos(){const L=coladasConResto();if(!L.length)return null;

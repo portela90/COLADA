@@ -13,13 +13,13 @@ async function excelAnual(y){const X=await cargarExcelJS(),wb=new X.Workbook(),M
   /* 1 · resumen */
   const ws=wb.addWorksheet("Resumen del año");
   ws.addRow(["Aluminio · año "+y]).font={bold:true,size:14};
-  ws.addRow(["Kilos por mes, nave y aleación. Inicio + entradas − consumo ± ajustes = final. Sacado de la app Coladas el "+f(hoy())+"."]);ws.addRow([]);
-  cab(ws.addRow(["Mes","Nave","Aleación","Inicio","Entradas","Consumo","Ajustes","Final","Cuadra","Mes cerrado"]));
+  ws.addRow(["Kilos por mes, nave y aleación. Inicio + entradas − consumo ± correcciones = final. Desde noviembre de 2026 el consumo incluye el consumo no registrado en el parte de relevo. Sacado de la app Coladas el "+f(hoy())+"."]);ws.addRow([]);
+  cab(ws.addRow(["Mes","Nave","Aleación","Inicio","Entradas","Consumo","Correcciones","Final","Cuadra","Mes cerrado"]));
   const tot={};
   I.forEach(x=>{const C=(cfg.candado||{})[x.m];x.filas.forEach(z=>{const con=(z.conTot||z.con).kg;
     const row=ws.addRow([Mayus(nomMes(x.m)),z.nave,MAT[z.mat].nom,r0(z.ini.kg),r0(z.ent.kg),r0(con),r0(z.aju.kg),r0(z.fin.kg),z.cua.ok?"Sí":"No",C?"Sí, "+f(C.ts.slice(0,10)):"No"]);nums(row,4);
     const k=key(z.nave,z.mat),t=tot[k]=tot[k]||{n:z.nave,m:z.mat,ent:0,con:0,aju:0};t.ent+=z.ent.kg;t.con+=con;t.aju+=z.aju.kg;});});
-  ws.addRow([]);cab(ws.addRow(["Total del año","Nave","Aleación","","Entradas","Consumo","Ajustes","",""]));
+  ws.addRow([]);cab(ws.addRow(["Total del año","Nave","Aleación","","Entradas","Consumo","Correcciones","",""]));
   Object.values(tot).forEach(t=>{const row=ws.addRow(["",t.n,MAT[t.m].nom,"",r0(t.ent),r0(t.con),r0(t.aju),"",""]);nums(row,4);row.font={bold:true};});
   [16,10,10,13,13,13,12,13,9,16].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:"frozen",ySplit:4}];
   /* 2 · camiones */
@@ -38,10 +38,10 @@ async function excelAnual(y){const X=await cargarExcelJS(),wb=new X.Workbook(),M
   [16,16,12,10,9,12,11,14].forEach((w,i)=>wp.getColumn(i+1).width=w);
   /* 4 · ajustes */
   const wa=wb.addWorksheet("Ajustes");
-  cab(wa.addRow(["Fecha","Colada","Nave","Aleación","Fardos","Kg","Motivo","Nota"]));
+  cab(wa.addRow(["Fecha","Colada","Nave","Aleación","Fardos","Kg","Motivo","Cuenta como","Nota"]));
   I.forEach(x=>{const Sf=conCorte(x.dn,saldos);todosMovs().filter(r=>r.t==="A"&&!r.h&&r.f>=x.d1&&r.f<=x.dn).sort((a,c)=>a.f.localeCompare(c.f)).forEach(r=>{const l=lotes.find(z=>z.id===(r.o||r.d))||{},sg=r.d?1:-1;
-    const row=wa.addRow([f(r.f),l.nombre||"",l.nave||"",MAT[l.material]?MAT[l.material].nom:"",sg*Math.abs(r.fa||0),sg*r0(Math.abs(kgAp(r,Sf)||0)),(typeof AJ_MOT!=="undefined"?AJ_MOT[r.mot||"sin"]:"")||"Sin motivo",r.n||""]);nums(row,5);});});
-  [11,22,8,9,8,10,30,44].forEach((w,i)=>wa.getColumn(i+1).width=w);
+    const row=wa.addRow([f(r.f),l.nombre||"",l.nave||"",MAT[l.material]?MAT[l.material].nom:"",sg*Math.abs(r.fa||0),sg*r0(Math.abs(kgAp(r,Sf)||0)),(typeof AJ_MOT!=="undefined"?AJ_MOT[motDe(r)]:"")||"Sin motivo",typeof esConsNR==="function"&&esConsNR(r)?NR_TXT:"Corrección de inventario",r.n||""]);nums(row,5);});});
+  [11,22,8,9,8,10,40,36,44].forEach((w,i)=>wa.getColumn(i+1).width=w);
   /* 5 · estado de cada mes */
   const we=wb.addWorksheet("Cierres");
   cab(we.addRow(["Mes","Cerrado","Cerrado por","Enviado","Cifras de la fábrica","Línea","Final app (kg)","Final fábrica (kg)","Diferencia"]));

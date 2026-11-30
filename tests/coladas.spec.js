@@ -939,7 +939,7 @@ test('Cierre de mes: consumo como lo calcula la fábrica, partiendo del final de
   await page.locator('.stk-t', { hasText: 'Cierre de mes' }).first().click(); await page.waitForTimeout(500);
   const c = page.locator('.card', { hasText: 'Consumo como lo calcula la fábrica' }).last();
   await expect(c).toContainText('Inicio fábrica 5000');
-  await expect(c).toContainText('Apuntado en las hojas');
+  await expect(c).toContainText('Apuntado en los partes de relevo');
   // la cuenta: inicio fábrica + entradas − final = consumo
   const t = await c.locator('.banner').first().innerText();
   const n = s => parseInt(String(s).replace(/\./g, ''), 10);

@@ -184,7 +184,8 @@ function vRecuentoDiario(){
   function motivoRD(k){const kid=k.replace(/[^A-Za-z0-9]/g,"");
     const opP=el("option",{value:"pend",text:"Falta la etiqueta en la hoja (queda pendiente)"});
     const sl=el("select",{id:"rdm-"+kid,"aria-label":"Motivo del ajuste",onchange:e=>{d.M[k]=e.target.value;refresca();}},
-      [["con","Las hojas apuntaron mal el consumo (cuenta como consumo)"],["colada","Se apuntó en otra colada (el total no cambia)"],["ent","Error en una entrada (camión)"],["nose","No se sabe"]].map(([v,t])=>el("option",{value:v,text:t})).concat([opP]));
+      [["con","No apuntado en el parte de relevo (cuenta como consumo)"],["eti","Fardo sin identificar, etiqueta no localizada (cuenta como consumo)"],["per","Pérdida o extravío de material (cuenta como consumo)"],
+       ["nose","Sin causa identificada (cuenta como consumo)"],["colada","Se apuntó en otra colada (el total no cambia)"],["ent","Error en una entrada (camión)"]].map(([v,t])=>el("option",{value:v,text:t})).concat([opP]));
     /* con «falta la etiqueta»: en qué relevo se gastó (es la hoja donde la pegarán) */
     const sr=el("select",{id:"rdp-"+kid,"aria-label":"Relevo en que se gastó",onchange:e=>{d.PR[k]=+e.target.value;}},R.map((r,j)=>el("option",{value:String(j),text:relLbl(r,j)})));
     const wr=el("label",{class:"rd-pe",style:"display:flex;flex-direction:column;gap:4px"},[el("span",{class:"rd-sec",text:"¿En qué relevo se gastó? (en su hoja pegarán la etiqueta)"}),sr]);

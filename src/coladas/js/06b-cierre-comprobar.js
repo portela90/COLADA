@@ -99,12 +99,23 @@ function bloqueFabrica(I){const m=I.m,F=((cfg.fab||{})[m])||{},ed={};const filas
    guardado (cfg.fab[mes anterior].fin), este mes se parte de ahí: con las mismas entradas y el mismo recuento
    final, el consumo sale igual por pura cuenta. La app lo desglosa: lo apuntado en las hojas, los ajustes de
    recuento (por motivo) y la diferencia de arranque (lo que la app tenía de más o de menos al empezar). */
-const AJ_MOT={con:"Las hojas apuntaron mal el consumo",colada:"Se apuntó en otra colada",ent:"Error en una entrada",nose:"No se sabe",sin:"Sin motivo"};
+const AJ_MOT={con:"Parte de relevo: consumo no apuntado (o apuntado de más)",eti:"Fardo sin identificar (etiqueta no localizada)",per:"Pérdida o extravío de material",
+  nose:"Diferencia de inventario sin causa identificada",peso:"Diferencia de peso con el albarán (al acabar la colada)",colada:"Apuntado en otra colada (traspaso entre coladas)",ent:"Error en una entrada o albarán",sin:"Sin motivo"};
+/* 30/11/2026 (decisión de Cristian): desde noviembre de 2026 los ajustes de recuento que son material que ya no está en la
+   fábrica cuentan como consumo: «Consumo no registrado en el parte de relevo». Si falta material, suma al consumo; si sobra
+   (el parte apuntó de más), resta. Los que son errores de datos (otra colada, una entrada) siguen aparte como
+   «correcciones de inventario». El stock final y su valor no cambian: solo dónde se apunta la diferencia. */
+const NR_TXT="Consumo no registrado en el parte de relevo";
+const NR_DESDE="2026-11-01";
+const AJ_CONSUMO={con:1,eti:1,per:1,nose:1,peso:1,sin:1};
+/* motivo de un ajuste; los de «diferencia de peso al acabar la colada» de antes no llevaban motivo guardado */
+const motDe=r=>r.mot||(/^Diferencia de peso al acabar la colada/.test(r.n||"")?"peso":"sin");
+const esConsNR=r=>!!r&&r.t==="A"&&!r.h&&(r.f||"")>=NR_DESDE&&!!AJ_CONSUMO[motDe(r)];
 const mesPrevDe=m=>{const y=+m.slice(0,4),mo=+m.slice(5,7)-1;return mo?y+"-"+String(mo).padStart(2,"0"):(y-1)+"-12";};
 function cuadreFab(I){const P=((cfg.fab||{})[mesPrevDe(I.m)])||{};
   return I.filas.map(x=>{const f=P[key(x.nave,x.mat)];if(!f||f.fin==null)return null;
     const ini=f.fin,arr=x.ini.kg-ini,con=(x.conTot||x.con).kg,fab=ini+x.ent.kg-x.fin.kg;
-    return{x,ini,arr,con,aju:x.aju.kg,fab,ajuM:x.ajuM||{}};}).filter(Boolean);}
+    return{x,ini,arr,con,aju:x.aju.kg,fab,ajuM:x.ajuM||{},nrM:x.nrM||{},nr:x.conNR?x.conNR.kg:0};}).filter(Boolean);}
 function bloqueArrastre(I){const L=cuadreFab(I);if(!L.length)return null;const mp=mesPrevDe(I.m),nm=typeof nomMes==="function"?nomMes(mp):mp;
   const fila=(t,v,cls)=>el("div",{style:"display:flex;justify-content:space-between;gap:10px"},[el("span",{class:cls||"",text:t}),el("b",{class:"num",text:(v>0?"":v<0?"−":"")+fmt(Math.abs(Math.round(v)))+" kg"})]);
   return el("div",{class:"card",style:"margin:0"},[
@@ -114,8 +125,9 @@ function bloqueArrastre(I){const L=cuadreFab(I);if(!L.length)return null;const m
       ...L.map(c=>el("div",{class:"banner",style:"margin:0;display:flex;flex-direction:column;gap:4px"},[
         el("b",{text:c.x.nave+" · "+MAT[c.x.mat].nom+": "+fmt(Math.round(c.fab))+" kg de consumo"}),
         el("div",{class:"sub",text:"Inicio fábrica "+fmt(c.ini)+" + entradas "+fmt(Math.round(c.x.ent.kg))+" − final "+fmt(Math.round(c.x.fin.kg))+(I.dn>=hoy()?" (el de hoy: el mes no ha terminado)":"")}),
-        fila("Apuntado en las hojas",c.con),
-        ...Object.keys(c.ajuM).filter(k=>Math.round(c.ajuM[k])).map(k=>fila("Ajustes de recuento · "+(AJ_MOT[k]||k),-c.ajuM[k],"sub")),
+        fila("Apuntado en los partes de relevo",c.con-c.nr),
+        ...Object.keys(c.nrM).filter(k=>Math.round(c.nrM[k])).map(k=>fila(NR_TXT+" · "+(AJ_MOT[k]||k),c.nrM[k],"sub")),
+        ...Object.keys(c.ajuM).filter(k=>Math.round(c.ajuM[k])).map(k=>fila("Corrección de inventario · "+(AJ_MOT[k]||k),-c.ajuM[k],"sub")),
         Math.round(c.arr)?fila("Diferencia de arranque (la app empezó con "+fmt(Math.abs(Math.round(c.arr)))+" kg "+(c.arr>0?"más":"menos")+")",-c.arr,"sub"):null]))])]);}
 
 /* ---------- báscula: diferencias con el albarán (más de 50 kg y del 0,5 %) ---------- */
@@ -155,7 +167,7 @@ function vRepaso(){if(typeof huecos!=="function")return null;
   const it=[];
   let H=[];try{H=huecos(d1,dn);}catch(e){}const nH=H.reduce((a,d)=>a+d.falta.length,0);
   it.push({ok:!nH,t:nH?nH+(nH===1?" relevo sin consumo apuntado":" relevos sin consumo apuntado"):"Todos los relevos tienen consumo",chips:H.flatMap(d=>d.falta.map(x=>({t:(x.g?"Granalla "+x.n.replace("Nave ","N"):x.n)+" · "+diaSem(x.f)+" "+dmy(x.f)+" · "+x.t.toLowerCase(),fn:()=>pulsarHueco(x)})))});
-  const AJ=todosMovs().filter(r=>r.t==="A"&&!r.h&&r.f>=d1&&r.f<=dn),sinM=AJ.filter(r=>!r.mot);
+  const AJ=todosMovs().filter(r=>r.t==="A"&&!r.h&&r.f>=d1&&r.f<=dn),sinM=AJ.filter(r=>motDe(r)==="sin");
   it.push({ok:!sinM.length,t:sinM.length?sinM.length+(sinM.length===1?" ajuste sin motivo":" ajustes sin motivo"):(AJ.length?"Todos los ajustes tienen motivo":"Sin ajustes esta semana"),
     det:sinM.length?"Toca uno para decir por qué no cuadraba: así el cierre separa el consumo mal apuntado de los fardos cambiados de colada.":null,
     chips:sinM.map(r=>{const l=lotes.find(x=>x.id===(r.o||r.d))||{};return{t:(l.nombre||"?")+" · "+dmy(r.f)+" · "+(r.d?"+":"−")+fmt(r.fa||0)+" f",fn:()=>motivoAjuste(r)};})});

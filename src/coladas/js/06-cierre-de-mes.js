@@ -12,13 +12,13 @@ function informeMes(m){
   const d1=m+"-01",dn=finDeMes(m),d0=diaAntes(d1);
   const Si=conCorte(d0,saldos),Sf=conCorte(dn,saldos);
   const vacio=()=>({fa:0,kg:0,faN:0,kgN:0,faE:0,kgE:0});
-  const R={};NAVES.forEach(n=>Object.keys(MAT).forEach(mt=>{R[key(n,mt)]={nave:n,mat:mt,ini:vacio(),fin:vacio(),ent:{fa:0,kg:0},con:{fa:0,kg:0},aju:{fa:0,kg:0},ajuM:{},conPrev:{fa:0,kg:0},entPrev:{fa:0,kg:0}};}));
+  const R={};NAVES.forEach(n=>Object.keys(MAT).forEach(mt=>{R[key(n,mt)]={nave:n,mat:mt,ini:vacio(),fin:vacio(),ent:{fa:0,kg:0},con:{fa:0,kg:0},aju:{fa:0,kg:0},ajuM:{},conNR:{fa:0,kg:0},nrM:{},conPrev:{fa:0,kg:0},entPrev:{fa:0,kg:0}};}));
   const suma=(o,S,f)=>lotes.forEach(l=>{const s=S[l.id],x=R[key(l.nave,l.material)];if(!s||!x)return;if(!s.fa&&!kgVis(s))return;/* colada gastada: solo quedan restos de redondeo */const t=x[o],dn2=dondeEn(l,f);
     t.fa+=s.fa;t.kg+=s.kg;if(dn2==="externo"){t.faE+=s.fa;t.kgE+=s.kg;}else{t.faN+=s.fa;t.kgN+=s.kg;}});
   suma("ini",Si,d0);suma("fin",Sf,dn);
   const lote=id=>lotes.find(x=>x.id===id);
   const ms=todosMovs().filter(r=>r.f&&r.f>=d1&&r.f<=dn);
-  const entradas=[];
+  const entradas=[],nr=[];
   ms.forEach(r=>{const l=lote(r.o||r.d),x=l?R[key(l.nave,l.material)]:(r.h&&r.nv&&r.ml?R[key(r.nv,r.ml)]:null);if(!x)return;
     const kg=Math.abs(kgAp(r,Sf)),fa=Math.abs(typeof r.fa==="number"?r.fa:0);
     if(r.t==="E"&&!r.h){x.ent.fa+=fa;x.ent.kg+=kg;entradas.push({r,l,kg,fa});}
@@ -26,6 +26,8 @@ function informeMes(m){
       entradas.push({r,l:{nave:r.nv,material:r.ml,nombre:r.n||"",donde:"nave",proveedor:r.p||"",albaran:r.a||""},kg,fa,h:true});}
     else if(r.t==="C"&&!r.h){x.con.fa+=fa;x.con.kg+=kg;}
     else if(r.t==="C"&&r.h){x.conPrev.fa+=fa;x.conPrev.kg+=kg;}
+    else if(r.t==="A"&&!r.h&&esConsNR(r)){/* consumo no registrado en el parte de relevo: falta material → más consumo; sobra → menos */
+      const sg=r.d?-1:1,mk=motDe(r);x.conNR.fa+=sg*fa;x.conNR.kg+=sg*kg;x.nrM[mk]=(x.nrM[mk]||0)+sg*kg;nr.push({r,l,x,fa:sg*fa,kg:sg*kg});}
     else if(r.t==="A"&&!r.h){const sg=r.d?1:-1;x.aju.fa+=sg*fa;x.aju.kg+=sg*kg;const mk=r.mot||"sin";x.ajuM[mk]=(x.ajuM[mk]||0)+sg*kg;}});
   /* arranque de la app dentro del mes: el inicial es el inventario físico de ese día */
   const prim=todosMovs().filter(r=>!r.h&&r.f).map(r=>r.f).sort()[0]||null;
@@ -36,7 +38,9 @@ function informeMes(m){
   if(completo)Object.values(R).forEach(x=>{x.inv={fa:x.ini.fa,kg:x.ini.kg};x.entApp=x.ent;x.conApp=x.con;
     x.ini={fa:x.inv.fa-x.entPrev.fa+x.conPrev.fa,kg:x.inv.kg-x.entPrev.kg+x.conPrev.kg,faN:null,kgN:null,faE:null,kgE:null};
     x.ent={fa:x.entApp.fa+x.entPrev.fa,kg:x.entApp.kg+x.entPrev.kg};x.con={fa:x.conApp.fa+x.conPrev.fa,kg:x.conApp.kg+x.conPrev.kg};});
-  /* cuadre: inicial + entradas − consumo ± ajustes tiene que dar el final */
+  /* consumo = lo de los partes de relevo + lo no registrado en el parte (conReg = solo partes) */
+  Object.values(R).forEach(x=>{x.conReg={fa:x.con.fa,kg:x.con.kg};x.con={fa:x.con.fa+x.conNR.fa,kg:x.con.kg+x.conNR.kg};});
+  /* cuadre: inicial + entradas − consumo ± correcciones tiene que dar el final */
   Object.values(R).forEach(x=>{const eK=x.ini.kg+x.ent.kg-x.con.kg+x.aju.kg,eF=x.ini.fa+x.ent.fa-x.con.fa+x.aju.fa;
     x.cua={kg:x.fin.kg-eK,fa:x.fin.fa-eF,ok:Math.abs(x.fin.kg-eK)<5&&Math.abs(x.fin.fa-eF)<0.5};
     x.conTot=completo?x.con:{fa:x.con.fa+x.conPrev.fa,kg:x.con.kg+x.conPrev.kg};
@@ -48,13 +52,14 @@ function informeMes(m){
   const gCua=gF-(gI+gE-gC+gA);
   const coladas=lotes.map(l=>({l,s:Sf[l.id],donde:dondeEn(l,dn)})).filter(x=>x.s&&(Math.abs(x.s.fa)>0||kgVis(x.s)))
     .sort((a,b)=>a.l.nave.localeCompare(b.l.nave)||a.l.material.localeCompare(b.l.material)||a.donde.localeCompare(b.donde)||(a.l.entrada||"").localeCompare(b.l.entrada||""));
-  const filas=LINEAS.map(([n,mt])=>R[key(n,mt)]).filter(x=>x.ini.kg||x.ent.kg||x.con.kg||x.aju.kg||x.fin.kg||x.conPrev.kg||x.ini.fa||x.fin.fa);
+  const filas=LINEAS.map(([n,mt])=>R[key(n,mt)]).filter(x=>x.ini.kg||x.ent.kg||x.con.kg||x.conNR.kg||x.aju.kg||x.fin.kg||x.conPrev.kg||x.ini.fa||x.fin.fa);
   /* valoración: todo al precio del mes de cada aleación */
   const precio={};Object.keys(MAT).forEach(mt=>precio[mt]=precioMedio(m,mt));
   Object.values(R).forEach(x=>{const pv=precio[x.mat].v,e=o=>o.kg/1000*pv;
-    x.eur={ini:e(x.ini),ent:e(x.ent),con:e(x.con),aju:e(x.aju),fin:e(x.fin),finN:x.fin.kgN/1000*pv,finE:x.fin.kgE/1000*pv};});
+    x.eur={ini:e(x.ini),ent:e(x.ent),con:e(x.con),conReg:e(x.conReg),conNR:e(x.conNR),aju:e(x.aju),fin:e(x.fin),finN:x.fin.kgN/1000*pv,finE:x.fin.kgE/1000*pv};});
   entradas.forEach(x=>{const pr=precioDe(m,x.l.proveedor||x.r.p,x.l.material);x.precio=pr.v;x.importe=x.kg/1000*pr.v;});
-  return{m,d1,dn,d0,R,entradas,coladas,arranque,completo,precio,todoOk:filas.every(x=>x.cua.ok)&&Math.abs(gCua)<0.01,
+  nr.sort((a,b)=>(a.r.f||"").localeCompare(b.r.f||""));
+  return{m,d1,dn,d0,R,entradas,nr,hayNR:filas.some(x=>Math.round(x.conNR.kg)||Math.round(x.conNR.fa)),coladas,arranque,completo,precio,todoOk:filas.every(x=>x.cua.ok)&&Math.abs(gCua)<0.01,
     gran:{ini:gI,ent:gE,con:gC,aj:gA,fin:gF,nave:gN,ajustes:gAj,movs:gMov,cua:gCua,ok:Math.abs(gCua)<0.01},filas};
 }
 /* cómo se llama el inicial según el caso */
@@ -65,7 +70,7 @@ const f2=n=>(Math.round((n||0)*10)/10).toLocaleString("es-ES",{minimumFractionDi
 const dmyA=f=>f?f.split("-").reverse().join("/"):"";
 /* texto para pegar en un correo al responsable de compras */
 const opsCierre=I=>[["#","Secciones del resumen"],["alu","Aluminio por nave"],["val","Valoración en €"],["gran","Granalla de cobre"],["cua","Comprobación de cuadre"],
-  ["#","Naves"]].concat([...new Set(I.filas.map(x=>x.nave))].map(n=>["nv:"+n,n])).concat([["#","Hojas del Excel (el Resumen va siempre)"],["h:Coladas a fin de mes","Coladas a fin de mes"],["h:Entradas del mes","Entradas del mes"],["h:Movimientos","Movimientos"],["h:Granalla de cobre","Granalla de cobre"]]);
+  ["#","Naves"]].concat([...new Set(I.filas.map(x=>x.nave))].map(n=>["nv:"+n,n])).concat([["#","Hojas del Excel (el Resumen va siempre)"],["h:Consumo no registrado","Consumo no registrado"],["h:Coladas a fin de mes","Coladas a fin de mes"],["h:Entradas del mes","Entradas del mes"],["h:Movimientos","Movimientos"],["h:Granalla de cobre","Granalla de cobre"]]);
 /* ---------- elegir qué incluir en un informe (se recuerda en este dispositivo, por informe) ---------- */
 function incluirSel(id,ops){let g={};const s={};ops.forEach(o=>{if(o[0]==="#")return;s[o[0]]=o[0] in g?!!g[o[0]]:o[2]!==false;});return s;}
 function incluirChips(id,ops,onch,titulo){return{node:document.createElement("span"),sel:incluirSel(id,ops)};const s=incluirSel(id,ops);const box=document.createElement("div");box.className="inc";
@@ -83,8 +88,13 @@ function textoCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));const FI=I.fila
   FI.forEach(x=>{L.push(x.nave+" · "+MAT[x.mat].nom+" ("+x.mat+")");
     L.push("  "+labIni(I)+": "+fmt(x.ini.fa)+" f · "+fmt(x.ini.kg)+" kg");
     L.push("  Entradas: "+fmt(x.ent.fa)+" f · "+fmt(x.ent.kg)+" kg");
-    L.push("  Consumo: "+fmt(x.con.fa)+" f · "+fmt(x.con.kg)+" kg");
-    if(Math.round(x.aju.fa)||Math.round(x.aju.kg))L.push("  Ajustes por recuento: "+sg(x.aju.fa)+" f · "+sg(x.aju.kg)+" kg");
+    if(Math.round(x.conNR.fa)||Math.round(x.conNR.kg)){/* desglose para compras */
+      L.push("  Consumo según partes de relevo: "+fmt(x.conReg.fa)+" f · "+fmt(x.conReg.kg)+" kg");
+      L.push("  "+NR_TXT+": "+sg(x.conNR.fa)+" f · "+sg(x.conNR.kg)+" kg");
+      Object.keys(x.nrM).filter(k=>Math.round(x.nrM[k])).forEach(k=>L.push("      · "+(AJ_MOT[k]||k)+": "+sg(x.nrM[k])+" kg"));
+      L.push("  Consumo total: "+fmt(x.con.fa)+" f · "+fmt(x.con.kg)+" kg");}
+    else L.push("  Consumo: "+fmt(x.con.fa)+" f · "+fmt(x.con.kg)+" kg");
+    if(Math.round(x.aju.fa)||Math.round(x.aju.kg))L.push("  Correcciones de inventario (errores de datos): "+sg(x.aju.fa)+" f · "+sg(x.aju.kg)+" kg");
     L.push("  Stock final: "+fmt(x.fin.fa)+" f · "+fmt(x.fin.kg)+" kg (nave "+fmt(x.fin.faN)+" f · externo "+fmt(x.fin.faE)+" f)");
     if(x.conPrev.kg>0&&!I.completo)L.push("  Consumo total del mes (con el anterior al arranque): "+fmt(x.conTot.fa)+" f · "+fmt(x.conTot.kg)+" kg");
     if(!x.cua.ok)L.push("  ¡No cuadra! Diferencia "+sg(x.cua.fa)+" f · "+sg(x.cua.kg)+" kg");});}
@@ -92,8 +102,9 @@ function textoCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));const FI=I.fila
   Object.keys(MAT).forEach(mt=>{const fs=FI.filter(x=>x.mat===mt);if(!fs.length)return;const pv=I.precio[mt].v;
     L.push(MAT[mt].nom+(pv?" a "+eurKg(pv)+" €/kg":" (sin precio)"));
     const sm=k=>fs.reduce((a,x)=>a+x.eur[k],0);
-    fs.forEach(x=>L.push("  "+x.nave+": consumo "+eur(x.eur.con)+" · stock final "+eur(x.eur.fin)));
-    if(fs.length>1)L.push("  Total "+MAT[mt].nom+": consumo "+eur(sm("con"))+" · stock final "+eur(sm("fin")));});}
+    const dsg=(c,r,n)=>Math.round(n*100)?" (partes "+eur(r)+" + no registrado "+eur(n)+")":"";
+    fs.forEach(x=>L.push("  "+x.nave+": consumo "+eur(x.eur.con)+dsg(x.eur.con,x.eur.conReg,x.eur.conNR)+" · stock final "+eur(x.eur.fin)));
+    if(fs.length>1)L.push("  Total "+MAT[mt].nom+": consumo "+eur(sm("con"))+dsg(sm("con"),sm("conReg"),sm("conNR"))+" · stock final "+eur(sm("fin")));});}
   const g=I.gran;if(s.gran){L.push("");L.push("GRANALLA DE COBRE");
   L.push("  "+(I.arranque?"Inicial (arranque)":"Inicial")+": "+f2(g.ini)+" kg");
   L.push("  Entradas: "+f2(g.ent)+" kg");
@@ -101,7 +112,8 @@ function textoCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));const FI=I.fila
   if(Math.abs(g.aj)>=0.05)L.push("  Ajustes por recuento: "+(g.aj>0?"+":"−")+f2(Math.abs(g.aj))+" kg");
   L.push("  Final: "+f2(g.fin)+" kg");
   if(!g.ok)L.push("  ¡No cuadra! Diferencia "+f2(g.cua)+" kg");}
-  if(s.cua){L.push("");L.push(I.todoOk?"Todo cuadra: inicial + entradas − consumo ± ajustes = final.":"Hay líneas que no cuadran: revisar antes de enviar.");}
+  if(s.cua){L.push("");L.push(I.todoOk?"Todo cuadra: inicial + entradas − consumo ± correcciones = final.":"Hay líneas que no cuadran: revisar antes de enviar.");
+    if(I.hayNR)L.push(NR_TXT+": material que falta en el recuento y no se apuntó en el parte de relevo (cuenta como consumo; si sobra, resta).");}
   return L.join("\n");
 }
 const Mayus=t=>t.charAt(0).toUpperCase()+t.slice(1);
@@ -126,7 +138,7 @@ async function excelCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));
   ws.addRow([]);
   const tA=ws.addRow(["ALUMINIO"]);tA.font={bold:true,size:12};
   const ROJO={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFC7CE"}},RTX={color:{argb:"FF9C0006"},bold:true};
-  const h1=ws.addRow(["Nave","Aleación",labIni(I),"","Entradas","","Consumo","","Ajustes","","Final en nave","","Final en externo","","Stock final","","Cuadre"]);
+  const h1=ws.addRow(["Nave","Aleación",labIni(I),"","Entradas","","Consumo","","Correcciones","","Final en nave","","Final en externo","","Stock final","","Cuadre"]);
   const h2=ws.addRow(["","","Fardos","Kg","Fardos","Kg","Fardos","Kg","Fardos","Kg","Fardos","Kg","Fardos","Kg","Fardos","Kg",""]);
   [3,5,7,9,11,13,15].forEach(c=>ws.mergeCells(h1.number,c,h1.number,c+1));[1,2,17].forEach(c=>ws.mergeCells(h1.number,c,h2.number,c));
   cab(h1);cab(h2);
@@ -139,7 +151,20 @@ async function excelCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));
   I.filas.forEach(x=>linea(x.nave,MAT[x.mat].nom+" ("+x.mat+")",x));
   Object.keys(MAT).forEach(mt=>{const fs=I.filas.filter(x=>x.mat===mt);if(!fs.length)return;
     const t=linea("Total "+MAT[mt].nom,fs.map(x=>x.nave).join(" + "),acum(fs),true);t.eachCell((c,i)=>{if(i<17&&(!c.fill||c.fill.fgColor.argb!=="FFC6EFCE"))c.fill=GRIS;});});
-  ws.addRow(["","Cuadre = inventario/stock inicial + entradas − consumo ± ajustes tiene que dar el stock final."]).font={italic:true,color:{argb:"FF595959"}};
+  ws.addRow(["","Cuadre = inventario/stock inicial + entradas − consumo ± correcciones de inventario tiene que dar el stock final."]).font={italic:true,color:{argb:"FF595959"}};
+  /* desglose del consumo: partes de relevo + consumo no registrado en el parte (desde noviembre de 2026) */
+  if(I.hayNR){ws.addRow([]);
+    const tN=ws.addRow(["DESGLOSE DEL CONSUMO"]);tN.font={bold:true,size:12};
+    const n1=ws.addRow(["Nave","Aleación","Según partes de relevo","",NR_TXT,"","Consumo total","","% no registrado","Valor no registrado (€)"]);
+    const n2=ws.addRow(["","","Fardos","Kg","Fardos","Kg","Fardos","Kg","",""]);
+    [3,5,7].forEach(c=>ws.mergeCells(n1.number,c,n1.number,c+1));[1,2,9,10].forEach(c=>ws.mergeCells(n1.number,c,n2.number,c));cab(n1);cab(n2);n1.height=30;
+    const lnr=(a,b,x,neg)=>{const pc=x.con.kg?x.conNR.kg/x.con.kg:0;
+      const row=ws.addRow([a,b,r0(x.conReg.fa),r0(x.conReg.kg),r0(x.conNR.fa),r0(x.conNR.kg),r0(x.con.fa),r0(x.con.kg),pc,Math.round((x.eur?x.eur.conNR:0)*100)/100]);
+      nums(row,3);row.getCell(9).numFmt="0.0%";row.getCell(10).numFmt='#,##0.00 "€"';if(neg)row.eachCell(c=>{c.font={bold:true};c.fill=GRIS;});};
+    Object.keys(MAT).forEach(mt=>{const fs=I.filas.filter(x=>x.mat===mt);if(!fs.length)return;fs.forEach(x=>lnr(x.nave,MAT[x.mat].nom+" ("+x.mat+")",x));
+      if(fs.length>1){const z={conReg:{fa:0,kg:0},conNR:{fa:0,kg:0},con:{fa:0,kg:0},eur:{conNR:0}};fs.forEach(x=>{["conReg","conNR","con"].forEach(k=>{z[k].fa+=x[k].fa;z[k].kg+=x[k].kg;});z.eur.conNR+=x.eur.conNR;});
+        lnr("Total "+MAT[mt].nom,fs.map(x=>x.nave).join(" + "),z,true);}});
+    ws.addRow(["",NR_TXT+": material que falta en el recuento y no se apuntó en el parte de relevo. Cuenta como consumo (si sobra, resta). El detalle de cada caso, con su motivo, está en la hoja «Consumo no registrado»."]).font={italic:true,color:{argb:"FF595959"}};}
   /* consumo del mes completo cuando la app arrancó a mitad de mes */
   const prev=I.filas.reduce((a,x)=>a+x.conPrev.kg,0);
   if(I.completo){ws.addRow([]);
@@ -165,7 +190,7 @@ async function excelCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));
   ws.addRow([]);
   const tV=ws.addRow(["VALORACIÓN (todo al precio del mes)"]);tV.font={bold:true,size:12};
   ws.addRow(["",Object.keys(MAT).filter(mt=>I.filas.some(x=>x.mat===mt)).map(mt=>MAT[mt].nom+": "+(I.precio[mt].v?eurKg(I.precio[mt].v)+" €/kg":"SIN PRECIO")+(I.precio[mt].fuente==="entradas"?" (media de las entradas del mes)":I.precio[mt].fuente==="tarifa"?" (media de la tarifa)":"")).join("   ·   ")]).font={italic:true};
-  const hv=ws.addRow(["Nave","Aleación",labIni(I)+" (€)","Entradas (€)","Consumo (€)","Ajustes (€)","Final en nave (€)","Final en externo (€)","Stock final (€)"]);cab(hv);
+  const hv=ws.addRow(["Nave","Aleación",labIni(I)+" (€)","Entradas (€)","Consumo (€)","Correcciones (€)","Final en nave (€)","Final en externo (€)","Stock final (€)"]);cab(hv);
   const EURF='#,##0.00 "€"';
   const lval=(a,b,v,neg)=>{const row=ws.addRow([a,b,v.ini,v.ent,v.con,v.aju,v.finN,v.finE,v.fin].map(z=>typeof z==="number"?Math.round(z*100)/100:z));
     row.eachCell((c,i)=>{c.border=borde;if(i>=3)c.numFmt=EURF;if(neg){c.font={bold:true};c.fill=GRIS;}});row.getCell(8).fill=VERDE;row.getCell(8).font=Object.assign({},VTX,neg?{bold:true}:{});};
@@ -191,7 +216,7 @@ async function excelCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));
   if(G.ajustes.length){ws.addRow([]);ws.addRow(["Ajustes de granalla del mes:"]).font={bold:true};
     G.ajustes.forEach(r=>{const row=ws.addRow([dmyA(r.f),"",Math.round(r.kg*10)/10,r.n||""]);row.getCell(3).numFmt="+#,##0.0 \"kg\";−#,##0.0 \"kg\"";});}
   ws.addRow([]);const lg=ws.addRow(["","Verde = material en almacén externo"]);lg.getCell(2).fill=VERDE;lg.getCell(2).font=VTX;
-  ws.getColumn(1).width=22;ws.getColumn(2).width=22;for(let c=3;c<=16;c++)ws.getColumn(c).width=11;ws.getColumn(17).width=26;
+  ws.getColumn(1).width=22;ws.getColumn(2).width=22;for(let c=3;c<=16;c++)ws.getColumn(c).width=c<=9?14:12;ws.getColumn(17).width=26;
   ws.views=[{state:"frozen",ySplit:6,xSplit:2}];
   /* bloques por nave y aleación (nunca se suman aleaciones distintas) y
      al final el total de cada aleación con las dos naves juntas */
@@ -210,6 +235,16 @@ async function excelCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));
     Object.keys(MAT).forEach(mt=>{const t=tot[mt];if(!t)return;const v=new Array(ncol).fill("");v[0]=nomAl(mt);v[1]=t.n.join(" + ");v[colFa-1]=r0(t.fa);v[colFa]=r0(t.kg);if(t.eur!=null)v[ncol-1]=Math.round(t.eur*100)/100;
       const row=wx.addRow(v);nums(row,colFa);if(t.eur!=null)row.getCell(ncol).numFmt='#,##0.00 "€"';row.eachCell(c=>{c.font={bold:true};});if(mt==="L-2521-B")row.getCell(1).fill=AZUL;});
     return tot;};
+  /* Consumo no registrado en el parte de relevo: cada caso con su motivo */
+  if(I.hayNR){const wn=wb.addWorksheet("Consumo no registrado");
+    wn.addRow([NR_TXT+" · "+tit]).font={bold:true,size:14};
+    wn.addRow(["Ajustes de recuento que cuentan como consumo: + falta material (más consumo) · − sobra material (el parte apuntó de más)"]);wn.addRow([]);
+    cab(wn.addRow(["Fecha","Nave","Aleación","Colada","Fardos","Kg","Valor (€)","Motivo","Nota"]));
+    I.nr.forEach(o=>{const pv=I.precio[o.x.mat]&&I.precio[o.x.mat].v;const row=wn.addRow([dmyA(o.r.f),o.x.nave,MAT[o.x.mat].nom,o.l?o.l.nombre:"",o.fa,r0(o.kg),pv?Math.round(o.kg/1000*pv*100)/100:"",AJ_MOT[motDe(o.r)]||"Sin motivo",o.r.n||""]);
+      nums(row,5);row.getCell(7).numFmt='#,##0.00 "€"';});
+    const tk=I.nr.reduce((a,o)=>a+o.kg,0),tf=I.nr.reduce((a,o)=>a+o.fa,0);
+    const tr=wn.addRow(["Total","","","",tf,r0(tk),Math.round(I.filas.reduce((a,x)=>a+x.eur.conNR,0)*100)/100,"",""]);nums(tr,5);tr.getCell(7).numFmt='#,##0.00 "€"';tr.eachCell(c=>{c.font={bold:true};c.fill=GRIS;});
+    [11,9,10,28,8,10,12,52,50].forEach((w,i)=>wn.getColumn(i+1).width=w);wn.views=[{state:"frozen",ySplit:4}];}
   /* Coladas */
   const wc=wb.addWorksheet("Coladas a fin de mes");
   wc.addRow(["Inventario de coladas a "+I.dn.split("-").reverse().join("/")]).font={bold:true,size:14};
@@ -274,6 +309,18 @@ function avisoCierre(){if(!window.sbColada)return null;const ant=diaAntes(mesDe(
     el("button",{type:"button",class:"btn sec peq",text:"Revisar",onclick:()=>{cierreMes=ant;tab="hist";try{localStorage.setItem("colada.tab",tab);}catch(e){}tabsUI();render();}}),
     el("button",{type:"button",class:"btn peq",text:"Enviar a mi correo",onclick:e=>enviarCierre(ant,e.currentTarget)}),
     el("button",{type:"button",class:"btn sec peq",text:"No hace falta",onclick:async()=>{cfg.cierres=Object.assign({},cfg.cierres,{[ant]:{omitido:new Date().toISOString()}});try{await saveCfg();render();}catch(e){toast("No se pudo guardar");}}})]);}
+/* desglose del consumo: partes de relevo + consumo no registrado en el parte (desde noviembre de 2026), con cada caso */
+function bloqueNoRegistrado(I){if(!I.hayNR)return null;
+  const td=(t,b)=>el("td",{class:"r num",style:b?"font-weight:700":null,text:t});
+  const kgT=(v,sig)=>(sig&&v>0?"+":v<0?"−":"")+fmt(Math.abs(Math.round(v)))+" kg";
+  const filas=I.filas.filter(x=>x.con.kg||x.conNR.kg).map(x=>el("tr",{},[el("td",{},[el("span",{class:"tagm",style:"background:"+MAT[x.mat].col}),document.createTextNode(x.nave),el("div",{class:"sub",text:MAT[x.mat].nom})]),
+    td(kgT(x.conReg.kg)),td(kgT(x.conNR.kg,true)),td(kgT(x.con.kg),true),td(x.con.kg?(Math.round(x.conNR.kg/x.con.kg*1000)/10).toLocaleString("es-ES")+" %":"—")]));
+  const lista=I.nr.map(o=>el("li",{},[el("b",{text:dmy(o.r.f)+" · "+o.x.nave+" "+MAT[o.x.mat].nom+(o.l?" · "+o.l.nombre:"")+": "+kgT(o.kg,true)}),el("span",{class:"sub",text:" — "+(AJ_MOT[motDe(o.r)]||"Sin motivo")+(o.r.n?" · "+o.r.n:"")})]));
+  return el("div",{},[
+    el("h3",{style:"margin:6px 0 4px;font-size:14px;letter-spacing:.05em;text-transform:uppercase",text:"Desglose del consumo"}),
+    el("p",{class:"hint",style:"margin:0 0 6px",text:NR_TXT+": material que falta en el recuento y no se apuntó en el parte de relevo. Cuenta como consumo; si sobra material (el parte apuntó de más), resta."}),
+    el("div",{class:"tw"},[el("table",{},[el("thead",{},[el("tr",{},[el("th",{text:"Nave y aleación"}),el("th",{class:"r",text:"Según partes"}),el("th",{class:"r",text:"No registrado en el parte"}),el("th",{class:"r",text:"Consumo total"}),el("th",{class:"r",text:"% no registrado"})])]),el("tbody",{},filas)])]),
+    el("details",{style:"margin-top:6px"},[el("summary",{style:"cursor:pointer",text:"Ver los "+I.nr.length+" casos con su motivo"}),el("ul",{style:"margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px"},lista)])]);}
 function vCierre(){
   /* solo meses con apuntes de la app: los que solo tienen histórico no tienen cierre */
   const ms=Object.keys(meses).filter(m=>(meses[m]||[]).some(r=>!r.h)).sort().reverse();
@@ -284,11 +331,13 @@ function vCierre(){
   const sel=el("select",{id:"c-m",onchange:e=>{cierreMes=e.target.value;render();}},ms.map(m=>{const o=el("option",{value:m,text:Mayus(nomMes(m))+(m===act?" (en curso)":"")});if(m===cierreMes)o.selected=true;return o;}));
   const dual=(fa,kg,cl,sig)=>el("td",{class:"r num"+(cl?" "+cl:"")},[el("div",{style:"font-weight:600",text:(sig&&fa>0?"+":"")+fmt(fa)+" f"}),el("div",{class:"sub",text:(sig&&kg>0?"+":"")+fmt(kg)+" kg"})]);
   const cuaTd=x=>el("td",{class:"r"},[x.cua.ok?el("span",{class:"pill ok",text:"✓ cuadra"}):el("span",{class:"pill bad",title:"Diferencia",text:(x.cua.fa>0?"+":"")+Math.round(x.cua.fa)+" f / "+(x.cua.kg>0?"+":"")+fmt(x.cua.kg)+" kg"})]);
+  /* consumo: total y, si hay consumo no registrado en el parte, el desglose debajo */
+  const conTd=x=>{const td=dual(x.con.fa,x.con.kg);if(Math.round(x.conNR.kg)||Math.round(x.conNR.fa))td.appendChild(el("div",{class:"sub",style:"white-space:nowrap",text:"partes "+fmt(x.conReg.kg)+" + no reg. "+(x.conNR.kg<0?"−":"")+fmt(Math.abs(x.conNR.kg))+" kg"}));return td;};
   const tabla=el("div",{class:"tw"},[el("table",{},[
-    el("thead",{},[el("tr",{},[el("th",{text:"Nave y aleación"}),el("th",{class:"r",text:labIni(I)}),el("th",{class:"r",text:"Entradas"}),el("th",{class:"r",text:"Consumo"}),el("th",{class:"r",text:"Ajustes"}),el("th",{class:"r",text:"En nave"}),el("th",{class:"r ext",text:"Externo"}),el("th",{class:"r",text:"Final"}),el("th",{class:"r",text:"Cuadre"})])]),
+    el("thead",{},[el("tr",{},[el("th",{text:"Nave y aleación"}),el("th",{class:"r",text:labIni(I)}),el("th",{class:"r",text:"Entradas"}),el("th",{class:"r",text:"Consumo"}),el("th",{class:"r",text:"Correcciones"}),el("th",{class:"r",text:"En nave"}),el("th",{class:"r ext",text:"Externo"}),el("th",{class:"r",text:"Final"}),el("th",{class:"r",text:"Cuadre"})])]),
     el("tbody",{},I.filas.map(x=>el("tr",{},[
       el("td",{},[el("span",{class:"tagm",style:"background:"+MAT[x.mat].col}),document.createTextNode(x.nave),el("div",{class:"sub",text:MAT[x.mat].nom})]),
-      dual(x.ini.fa,x.ini.kg),dual(x.ent.fa,x.ent.kg),dual(x.con.fa,x.con.kg),dual(x.aju.fa,x.aju.kg,"",true),dual(x.fin.faN,x.fin.kgN),dual(x.fin.faE,x.fin.kgE,"ext"),dual(x.fin.fa,x.fin.kg),cuaTd(x)])))])]);
+      dual(x.ini.fa,x.ini.kg),dual(x.ent.fa,x.ent.kg),conTd(x),dual(x.aju.fa,x.aju.kg,"",true),dual(x.fin.faN,x.fin.kgN),dual(x.fin.faE,x.fin.kgE,"ext"),dual(x.fin.fa,x.fin.kg),cuaTd(x)])))])]);
   const prevKg=I.filas.reduce((a,x)=>a+x.conPrev.kg,0);
   const hA=I.arranque?dmy(diaAntes(I.arranque)):"";
   const tablaPrev=I.completo?el("div",{},[el("p",{class:"hint",style:"margin:4px 0 6px",text:"Cómo sale el stock a "+dmy(I.d1)+": inventario del "+dmy(I.arranque)+", menos lo que entró del "+dmy(I.d1)+" al "+hA+" (albaranes), más lo que se gastó esos días."}),
@@ -324,8 +373,9 @@ function vCierre(){
     el("h3",{style:"margin:6px 0 4px;font-size:14px;letter-spacing:.05em;text-transform:uppercase",text:"Valoración"}),
     el("p",{class:"hint",style:"margin:0 0 6px",text:"Al precio del mes: "+Object.keys(MAT).filter(mt=>I.filas.some(x=>x.mat===mt)).map(mt=>MAT[mt].nom+" "+(I.precio[mt].v?eurKg(I.precio[mt].v)+" €/kg":"sin precio")).join(" · ")+". Se cambia en la pestaña Precios."}),
     sinPr.length?el("div",{class:"banner w",style:"margin-bottom:6px",text:"Falta el precio de "+sinPr.map(mt=>MAT[mt].nom).join(" y ")+" para "+nomMes(I.m)+": mételo en Precios."}):null,
-    el("div",{class:"tw"},[el("table",{},[el("thead",{},[el("tr",{},[el("th",{text:"Nave y aleación"}),el("th",{class:"r",text:labIni(I)}),el("th",{class:"r",text:"Entradas"}),el("th",{class:"r",text:"Consumo"}),el("th",{class:"r",text:"Ajustes"}),el("th",{class:"r",text:"Final"})])]),
-      el("tbody",{},filV)])])]);
+    el("div",{class:"tw"},[el("table",{},[el("thead",{},[el("tr",{},[el("th",{text:"Nave y aleación"}),el("th",{class:"r",text:labIni(I)}),el("th",{class:"r",text:"Entradas"}),el("th",{class:"r",text:"Consumo"}),el("th",{class:"r",text:"Correcciones"}),el("th",{class:"r",text:"Final"})])]),
+      el("tbody",{},filV)])]),
+    I.hayNR?el("p",{class:"hint",style:"margin:6px 0 0",text:"Del consumo, "+NR_TXT.toLowerCase()+": "+Object.keys(MAT).map(mt=>{const fs=I.filas.filter(x=>x.mat===mt);const v=fs.reduce((a,x)=>a+x.eur.conNR,0);return fs.length&&Math.round(v*100)?MAT[mt].nom+" "+eur(v):null;}).filter(Boolean).join(" · ")+"."}):null]);
   const tE=I.filas.reduce((a,x)=>a+x.ent.kg,0),tC=I.filas.reduce((a,x)=>a+x.con.kg,0),tF=I.filas.reduce((a,x)=>a+x.fin.kg,0);
   const bajar=async(e,fn,nombre,ok)=>{const b=e.currentTarget;b.disabled=true;
     try{const dl=await claude.use("downloads");if(!dl){toast("La descarga no está disponible aquí");return;}
@@ -341,7 +391,7 @@ function vCierre(){
       el("label",{text:"Mes"},[sel]),
       (cfg.cierres||{})[cierreMes]&&cfg.cierres[cierreMes].enviado?el("p",{class:"hint",text:"Enviado por correo el "+dmyA((cfg.cierres[cierreMes].enviado||"").slice(0,10))+(cfg.cierres[cierreMes].a?" a "+cfg.cierres[cierreMes].a:"")+"."}):null,
       el("p",{class:"hint",text:(I.completo?periodo(I)+" ":I.arranque?"La app arrancó el "+dmyA(I.arranque)+" con inventario físico: ese es el inicial. ":"")+"Entradas "+fmt(tE)+" kg · Consumo "+fmt(tC)+" kg · Stock final "+fmt(tF)+" kg."+(cierreMes===act?" El mes aún no ha terminado: el final es el de hoy.":"")}),
-      typeof bloqueCandado==="function"?bloqueCandado(I):null,typeof bloqueAntesCierre==="function"?bloqueAntesCierre(I):null,tabla,typeof bloqueArrastre==="function"?bloqueArrastre(I):null,typeof bloqueFabrica==="function"?bloqueFabrica(I):null,tablaPrev,valor,cobre,
+      typeof bloqueCandado==="function"?bloqueCandado(I):null,typeof bloqueAntesCierre==="function"?bloqueAntesCierre(I):null,tabla,bloqueNoRegistrado(I),typeof bloqueArrastre==="function"?bloqueArrastre(I):null,typeof bloqueFabrica==="function"?bloqueFabrica(I):null,tablaPrev,valor,cobre,
       incluirChips("cierre",opsCierre(I),null,"Qué incluir al copiar, descargar o enviar (se recuerda):").node,
       el("div",{class:"seg"},[
         el("button",{type:"button",class:"btn",text:"Informe de cierre (Excel)",onclick:e=>bajar(e,()=>excelCierre(I),"cierre-colada-"+cierreMes+".xlsx","Informe descargado")}),

@@ -17,10 +17,10 @@ function vMesAud(m){const I=informeMes(m),Sf=conCorte(I.dn,saldos),lote=id=>lote
   /* 1 · resumen */
   const res=sec("Resumen de "+nomMes(m),I.todoOk?"✓ cuadra":"hay descuadres",[
     el("p",{class:"hint",style:"margin:0",text:"Del "+dmyA(I.d1)+" al "+dmyA(I.dn)+". "+(C?"🔒 Mes cerrado el "+dmyA(C.ts.slice(0,10))+(C.por?" por "+C.por:"")+": estos datos ya no se pueden cambiar.":"Mes sin cerrar: los datos todavía se pueden corregir.")}),
-    tabla(["Nave y aleación","Inicio","+ Entradas","− Consumo","± Ajustes","= Final","Cuadre"],
+    tabla(["Nave y aleación","Inicio","+ Entradas","− Consumo","± Correcciones","= Final","Cuadre"],
       I.filas.map(x=>({c:[nomL(x),fmt(Math.round(x.ini.kg))+" kg",fmt(Math.round(x.ent.kg))+" kg",fmt(Math.round((x.conTot||x.con).kg))+" kg",(x.aju.kg>0?"+":x.aju.kg<0?"−":"")+fmt(Math.abs(Math.round(x.aju.kg)))+" kg",fmt(Math.round(x.fin.kg))+" kg",
         el("span",{class:"pill "+(x.cua.ok?"ok":"bad"),text:x.cua.ok?"✓":fmt(Math.round(x.cua.kg))+" kg"})]})),[1,2,3,4,5]),
-    tabla(["Nave y aleación","Fardos inicio","+ Entradas","− Consumo","± Ajustes","= Final"],I.filas.map(x=>({c:[nomL(x),fmt(x.ini.fa),fmt(x.ent.fa),fmt((x.conTot||x.con).fa),(x.aju.fa>0?"+":"")+fmt(x.aju.fa),fmt(x.fin.fa)]})),[1,2,3,4,5])]);
+    tabla(["Nave y aleación","Fardos inicio","+ Entradas","− Consumo","± Correcciones","= Final"],I.filas.map(x=>({c:[nomL(x),fmt(x.ini.fa),fmt(x.ent.fa),fmt((x.conTot||x.con).fa),(x.aju.fa>0?"+":"")+fmt(x.aju.fa),fmt(x.fin.fa)]})),[1,2,3,4,5])]);
   /* 2 · camiones */
   const E=I.entradas.filter(x=>!x.h).slice().sort((a,b)=>a.r.f.localeCompare(b.r.f));
   const porProv={};E.forEach(x=>{const p=x.r.p||x.l.proveedor||"Sin proveedor";const o=porProv[p]=porProv[p]||{n:0,fa:0,kg:0};o.n++;o.fa+=x.fa;o.kg+=x.kg;});
@@ -54,8 +54,9 @@ function vMesAud(m){const I=informeMes(m),Sf=conCorte(I.dn,saldos),lote=id=>lote
   const AJ=ms.filter(r=>r.t==="A").sort((a,b)=>a.f.localeCompare(b.f));
   const MOTN=typeof AJ_MOT!=="undefined"?AJ_MOT:{};
   const aj=sec("Ajustes de recuento",AJ.length?AJ.length+(AJ.length===1?" ajuste":" ajustes")+" · neto "+(()=>{const n=AJ.reduce((a,r)=>a+(r.d?1:-1)*Math.abs(kgAp(r,Sf)||0),0);return(n>0?"+":n<0?"−":"")+fmt(Math.abs(Math.round(n)))+" kg";})():"ninguno",[
-    AJ.length?tabla(["Día","Colada","Nave","Fardos","Kg","Motivo","Nota"],AJ.map(r=>{const l=lote(r.o||r.d);const sg=r.d?"+":"−";
-      return{c:[dmyA(r.f),l.nombre||"—",l.nave?l.nave+" · "+MAT[l.material].nom:"—",sg+fmt(Math.abs(r.fa||0)),sg+fmt(Math.abs(Math.round(kgAp(r,Sf)||0))),MOTN[r.mot||"sin"]||"Sin motivo",r.n||""]};}),[3,4]):el("p",{class:"empty",text:"Este mes no hubo ajustes: todo lo contado coincidía."})]);
+    AJ.length?tabla(["Día","Colada","Nave","Fardos","Kg","Motivo","Cuenta como","Nota"],AJ.map(r=>{const l=lote(r.o||r.d);const sg=r.d?"+":"−";
+      return{c:[dmyA(r.f),l.nombre||"—",l.nave?l.nave+" · "+MAT[l.material].nom:"—",sg+fmt(Math.abs(r.fa||0)),sg+fmt(Math.abs(Math.round(kgAp(r,Sf)||0))),MOTN[typeof motDe==="function"?motDe(r):(r.mot||"sin")]||"Sin motivo",
+        typeof esConsNR==="function"&&esConsNR(r)?(r.d?"Menos consumo (no registrado en el parte)":"Consumo no registrado en el parte"):"Corrección de inventario",r.n||""]};}),[3,4]):el("p",{class:"empty",text:"Este mes no hubo ajustes: todo lo contado coincidía."})]);
   /* 6 · coladas a fin de mes */
   const CF=I.coladas;
   const fin=sec("Coladas al final del mes",CF.length+" coladas · "+fmt(Math.round(CF.reduce((a,x)=>a+x.s.kg,0)))+" kg",[

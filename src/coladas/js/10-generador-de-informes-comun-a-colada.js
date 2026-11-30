@@ -87,12 +87,22 @@ function cInfo(r){const l=lotes.find(x=>x.id===(r.o||r.d));return{nave:l?l.nave:
 const cMat=m=>MAT[m]?MAT[m].nom:m||"—";
 function cGrupo(P,t){const S=saldos();const o={};movs().forEach(r=>{if(r.t!==t||!cEn(r.f,P))return;const i=cInfo(r);const k=i.nave+"|"+i.mat;const x=o[k]=o[k]||{nave:i.nave,mat:i.mat,kg:0,fa:0,n:0};
   x.kg+=Math.abs(kgAp(r,S));x.fa+=typeof r.fa==="number"?Math.abs(r.fa):0;x.n++;});return Object.values(o).sort((a,b)=>(a.nave+a.mat).localeCompare(b.nave+b.mat));}
+/* consumo no registrado en el parte de relevo (ajustes de recuento que cuentan como consumo, desde noviembre de 2026) */
+function cGrupoNR(P){const S=saldos();const o={};movs().forEach(r=>{if(typeof esConsNR!=="function"||!esConsNR(r)||!cEn(r.f,P))return;const i=cInfo(r);const k=i.nave+"|"+i.mat;const x=o[k]=o[k]||{nave:i.nave,mat:i.mat,kg:0,fa:0};
+  const sg=r.d?-1:1;x.kg+=sg*Math.abs(kgAp(r,S));x.fa+=sg*(typeof r.fa==="number"?Math.abs(r.fa):0);});return o;}
+/* consumo de cada nave y aleación: partes + no registrado = total */
+function cConsumo(P){const C=cGrupo(P,"C"),N=cGrupoNR(P),o={};
+  C.forEach(x=>{o[x.nave+"|"+x.mat]={nave:x.nave,mat:x.mat,pfa:x.fa,pkg:x.kg,nfa:0,nkg:0};});
+  Object.values(N).forEach(x=>{const k=x.nave+"|"+x.mat;const y=o[k]=o[k]||{nave:x.nave,mat:x.mat,pfa:0,pkg:0,nfa:0,nkg:0};y.nfa+=x.fa;y.nkg+=x.kg;});
+  return Object.values(o).map(y=>Object.assign(y,{fa:y.pfa+y.nfa,kg:y.pkg+y.nkg})).sort((a,b)=>(a.nave+a.mat).localeCompare(b.nave+b.mat));}
 const cLin=(x,o)=>"- "+x.nave+" · "+cMat(x.mat)+": "+[o.fa!==false?fmt(x.fa)+" fardos":null,o.kg!==false?fmt(x.kg)+" kg":null].filter(Boolean).join(" · ");
 const cTot=(L,o)=>L.length>1?["  Total: "+[o.fa!==false?fmt(L.reduce((s,x)=>s+x.fa,0))+" fardos":null,o.kg!==false?fmt(L.reduce((s,x)=>s+x.kg,0))+" kg":null].filter(Boolean).join(" · ")]:[];
 const INF_COL=[
  {id:"c_cons",grupo:"Aluminio",nom:"Consumo por nave y aleación",per:true,opts:[["fa","Fardos"],["kg","Kilos"]],
-  texto:(P,o)=>{const L=cGrupo(P,"C");return L.length?L.map(x=>cLin(x,o)).concat(cTot(L,o)):["Sin consumo en el periodo."];},
-  hoja:P=>({nombre:"Consumo",filas:cGrupo(P,"C").map(x=>({"Nave":x.nave,"Aleación":cMat(x.mat),"Fardos":x.fa,"Kg":Math.round(x.kg)}))})},
+  texto:(P,o)=>{const L=cConsumo(P);if(!L.length)return["Sin consumo en el periodo."];
+    const out=L.map(x=>cLin(x,o)+(Math.round(x.nkg)?" (según partes "+fmt(Math.round(x.pkg))+" kg; "+NR_TXT.toLowerCase()+" "+(x.nkg<0?"−":"+")+fmt(Math.abs(Math.round(x.nkg)))+" kg)":"")).concat(cTot(L,o));
+    if(L.some(x=>Math.round(x.nkg)))out.push("  "+NR_TXT+": material que falta en el recuento y no se apuntó en el parte; cuenta como consumo (si sobra, resta).");return out;},
+  hoja:P=>({nombre:"Consumo",filas:cConsumo(P).map(x=>({"Nave":x.nave,"Aleación":cMat(x.mat),"Fardos según partes":x.pfa,"Kg según partes":Math.round(x.pkg),"Fardos no registrados en el parte":x.nfa,"Kg no registrados en el parte":Math.round(x.nkg),"Fardos total":x.fa,"Kg total":Math.round(x.kg)}))})},
  {id:"c_dia",grupo:"Aluminio",nom:"Consumo día a día",per:true,
   texto:P=>{const S=saldos(),o={};movs().forEach(r=>{if(r.t!=="C"||!cEn(r.f,P))return;const i=cInfo(r);const k=r.f;const x=o[k]=o[k]||{};const kk=i.nave+" "+cMat(i.mat);x[kk]=(x[kk]||0)+(typeof r.fa==="number"?r.fa:0);});
     const ds=Object.keys(o).sort();return ds.length?ds.map(d=>"- "+dmyA(d)+": "+Object.entries(o[d]).map(([k,v])=>k+" "+fmt(v)+" f").join(" · ")):["Sin consumo en el periodo."];},
@@ -105,7 +115,7 @@ const INF_COL=[
     if(o.det){const S=saldos();movs().filter(r=>r.t==="E"&&cEn(r.f,P)).sort((a,b)=>a.f.localeCompare(b.f)).forEach(r=>{const i=cInfo(r);out.push("  · "+dmyA(r.f)+" "+i.nave+" "+cMat(i.mat)+" · "+i.colada+(i.prov?" · "+i.prov:"")+(r.a?" · alb. "+r.a:"")+" · "+fmt(kgAp(r,S))+" kg");});}return out;},
   hoja:P=>{const S=saldos();return{nombre:"Entradas",filas:movs().filter(r=>r.t==="E"&&cEn(r.f,P)).map(r=>{const i=cInfo(r);return{"Fecha":dmyA(r.f),"Nave":i.nave,"Aleación":cMat(i.mat),"Colada":i.colada,"Proveedor":i.prov,"Albarán":r.a||"","Fardos":typeof r.fa==="number"?r.fa:"","Kg":Math.round(kgAp(r,S))};})};}},
  {id:"c_aj",grupo:"Aluminio",nom:"Ajustes por recuento",per:true,
-  texto:P=>{const S=saldos();const A=movs().filter(r=>r.t==="A"&&cEn(r.f,P));return A.length?A.map(r=>{const i=cInfo(r),sg=(r.o&&!r.d)?-1:1;return"- "+dmyA(r.f)+" "+i.nave+" "+cMat(i.mat)+" · "+i.colada+": "+(sg<0?"−":"+")+fmt(Math.abs(kgAp(r,S)))+" kg"+(r.n?" · "+r.n:"");}):["Sin ajustes en el periodo."];}},
+  texto:P=>{const S=saldos();const A=movs().filter(r=>r.t==="A"&&cEn(r.f,P));return A.length?A.map(r=>{const i=cInfo(r),sg=(r.o&&!r.d)?-1:1;return"- "+dmyA(r.f)+" "+i.nave+" "+cMat(i.mat)+" · "+i.colada+": "+(sg<0?"−":"+")+fmt(Math.abs(kgAp(r,S)))+" kg · "+(typeof AJ_MOT!=="undefined"?AJ_MOT[motDe(r)]||"Sin motivo":"")+(typeof esConsNR==="function"&&esConsNR(r)?" (cuenta como consumo)":" (corrección de inventario)")+(r.n?" · "+r.n:"");}):["Sin ajustes en el periodo."];}},
  {id:"c_stk",grupo:"Aluminio",nom:"Stock al final del periodo",per:true,opts:[["ne","Nave / externo"],["dias","Días de material"]],
   texto:(P,o)=>{const B=conCorte(P.h,()=>bloques(P.h).B);return Object.values(B).filter(b=>b.fa>0||b.kg>0).map(b=>"- "+b.nave+" · "+cMat(b.mat)+": "+fmt(b.fa)+" f · "+fmt(b.kg)+" kg"+(o.ne?" (nave "+fmt(b.faN)+" f · externo "+fmt(b.faE)+" f)":"")+(o.dias&&b.dias!=null?" · para "+b.dias+" días":""));},
   hoja:P=>{const B=conCorte(P.h,()=>bloques(P.h).B);return{nombre:"Stock",filas:Object.values(B).map(b=>({"Nave":b.nave,"Aleación":cMat(b.mat),"Fardos":b.fa,"Kg":Math.round(b.kg),"Fardos en nave":b.faN,"Fardos externo":b.faE,"Días de material":b.dias==null?"":b.dias}))};}},
