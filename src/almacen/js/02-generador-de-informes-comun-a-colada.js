@@ -174,7 +174,8 @@ const INF_ALM_BASE=[
 ];
 window.INF={app:"MAPRI · Almacén",bloques:INF_ALM,base:INF_ALM_BASE,perDef:"mes",
   lista:()=>cat.informes||[],guardar:async L=>{cat.informes=L;await saveCat();},
-  excel:async hs=>{await cargarXLSX();const X=window.XLSX,wb=X.utils.book_new();hs.forEach(h=>{const ws=h.lineas?X.utils.aoa_to_sheet(h.lineas.map(x=>[x])):X.utils.json_to_sheet(h.filas);if(h.lineas)ws["!cols"]=[{wch:110}];X.utils.book_append_sheet(wb,ws,h.nombre);});return new Blob([X.write(wb,{bookType:"xlsx",type:"array"})]);},
+  excel:async hs=>{if(window.ExcelFormato)return new Blob([await ExcelFormato.libro(hs.map(h=>({nombre:h.nombre,filas:h.lineas?h.lineas.map(x=>[x]):h.filas,titulo:h.lineas?null:h.nombre,sub:"MAPRI · Almacén"})))]);/* con formato (comun/excel-formato.js) */
+    await cargarXLSX();const X=window.XLSX,wb=X.utils.book_new();hs.forEach(h=>{const ws=h.lineas?X.utils.aoa_to_sheet(h.lineas.map(x=>[x])):X.utils.json_to_sheet(h.filas);if(h.lineas)ws["!cols"]=[{wch:110}];X.utils.book_append_sheet(wb,ws,h.nombre);});return new Blob([X.write(wb,{bookType:"xlsx",type:"array"})]);},
   descargar:async(n,b)=>{if(!downloads){toast("Esta vista no permite descargar");return;}await downloads.save({filename:n,data:b});toast("Excel descargado");},
   correo:async(asunto,texto,fn,blob)=>{if(!window.sbColada)throw new Error("solo desde la web");const u8=new Uint8Array(await blob.arrayBuffer());let bin="";for(let i=0;i<u8.length;i+=0x8000)bin+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
     const r=await window.sbColada.functions.invoke("enviar-cierre",{body:{asunto,texto,filename:fn,excel:btoa(bin)}});let err=r.error?(r.error.message||"error"):null;if(r.error&&r.error.context&&r.error.context.json){try{const j=await r.error.context.json();err=j.error||err;}catch(e){}}if(err)throw new Error(err);return r.data&&r.data.to;}};

@@ -74,7 +74,7 @@ async function excelIC(D,btn){if(!downloads){toast("Esta vista no permite descar
     if(hojaIC("Pistones salvados"))X.utils.book_append_sheet(wb,X.utils.json_to_sheet(ps.length?ps:[{"Fecha":"Ningún pistón sacado de un eje agarrotado en el periodo"}]),"Pistones salvados");
     const pp=D.perd.map(x=>({"Enviado al taller":fmtF(x.f),"Eje":x.eje,"Modelo":x.mod,"Ø":x.d||"sin saber","Peso (kg)":Math.round(x.kg*1000)/1000||"","Valor (€)":Math.round(x.eur*100)/100||"","Desperfecto":x.desp}));
     if(hojaIC("Pistones perdidos"))X.utils.book_append_sheet(wb,X.utils.json_to_sheet(pp.length?pp:[{"Enviado al taller":"Ningún eje enviado con el pistón agarrotado en el periodo"}]),"Pistones perdidos");
-    await downloads.save({filename:"Informe_ejes_"+D.P.d+"_"+D.P.h+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Informe descargado");
+    await downloads.save({filename:"Informe_ejes_"+D.P.d+"_"+D.P.h+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:"Informe de ejes: costes de reparación",sub:"MAPRI · Almacén"})])});toast("Informe descargado");
   }catch(e){toast(e&&e.code==="declined"?"Descarga cancelada":"No se pudo crear el informe");}btn.disabled=false;}
 const hojaIC=n=>incluirSel("costes",OPS_IC)["h:"+n]!==false;
 

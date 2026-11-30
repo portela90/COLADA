@@ -140,6 +140,7 @@ async function formHorasDia(f,re){let L,FE,SU;try{[L,FE,SU]=await Promise.all([r
     toast("Guardado");re();}}]);}
 const csvCel=v=>{const s=v==null?"":String(v);return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
 const dec=n=>(Math.round(n*100)/100).toString().replace(".",",");
+const num2=n=>Math.round((+n||0)*100)/100;/* número con 2 decimales como número (para los Excel) */
 /* Detalle para justificar: cada día con horas fuera de presupuesto o extra a mano, con el motivo y los trabajos hechos ese día */
 async function horasDetalleCSV(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);const ym=y+"-"+String(m).padStart(2,"0");
   const nd=new Date(y,m,0).getDate();const ini=ym+"-01",fin=ym+"-"+String(nd).padStart(2,"0");const lim=fin<hoyISO()?fin:hoyISO();
@@ -153,9 +154,10 @@ async function horasDetalleCSV(mes){const[y,m]=mes.slice(0,7).split("-").map(Num
       const own=horasTramos((w.horario||{})[diaClave(f)]||[]);const su=sustDe(SU,W,w.id,f);
       const def=esF?0:Math.max(own,su?su.h:0);const h=faltaDia(x,SU,w.id,f)?0:(x&&x.trabajadas!=null?+x.trabajadas:def);
       const fu=x?(+x.fuera||0):0,em=x?(+x.extra_mano||0):0,sj=horasPorSust(own,su,esF,h);if(!fu&&!em&&!sj)return;
-      filas.push([f,w.nombre,w.jornada==="parcial"?"Parcial":w.jornada==="completa"?"Completa":"Sin poner",dec(h),dec(fu),dec(em),dec(sj),[sj?sustTxt(su):"",x&&x.nota||""].filter(Boolean).join(" · "),(TR[f+"|"+w.nombre]||[]).join(" · ")]);});}
-  const txt="﻿"+filas.map(r=>r.map(csvCel).join(";")).join("\r\n");
-  const a=el("a",{href:URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"})),download:"horas_detalle_"+ym+".csv"});
+      filas.push([f,w.nombre,w.jornada==="parcial"?"Parcial":w.jornada==="completa"?"Completa":"Sin poner",num2(h),num2(fu),num2(em),num2(sj),[sj?sustTxt(su):"",x&&x.nota||""].filter(Boolean).join(" · "),(TR[f+"|"+w.nombre]||[]).join(" · ")]);});}
+  /* 30/11/2026: antes era un CSV (texto sin formato); ahora un Excel con formato (comun/excel-formato.js) */
+  const buf=await ExcelFormato.libro([{nombre:"Detalle para justificar",filas}],{titulo:"Detalle para justificar: horas fuera de presupuesto, extra y por sustitución",sub:"Limpieza CIE  ·  "+mesNom(ym)});
+  const a=el("a",{href:URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),download:"horas_detalle_"+ym+".xlsx"});
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
 /* Excel mensual. Jornada completa: bolsa de horas. Cada semana (lunes a domingo) se compara lo trabajado, menos lo pagado como extra a mano,
    con sus 35 h (menos las bajas, vacaciones, permisos y formación de ese periodo). Lo que sobra va a la bolsa y lo que falta resta. Saldo inicial 0 el 5/10/2026.
@@ -180,7 +182,7 @@ async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);co
     const thr=w.horas_contrato!=null&&w.horas_contrato!==""?+w.horas_contrato:null;
     if(w.jornada!=="completa"){let Wp=0,fu=0,sj=0,bj=0,vc=0,pm=0,cb=0,ot=0,fm=0;
       for(let f=ini;f<=lim;f=addDia(f,1)){const d=dd(w,f);Wp+=d.h;fu+=d.fu;sj+=d.sj;if(d.fa==="baja")bj++;else if(d.fa==="vacaciones")vc++;else if(d.fa==="permiso")pm++;else if(d.fa==="compensa")cb++;else if(d.fa==="otro")ot++;else if(d.fa==="formacion")fm++;}
-      filas.push([w.nombre,"Parcial",thr==null?"":thr,dec(Wp),dec(Wp),"—","—","—",dec(fu),dec(sj),"—","—","—",bj,vc,pm,cb,ot,fm]);return;}
+      filas.push([w.nombre,"Parcial",thr==null?"":thr,num2(Wp),num2(Wp),"—","—","—",num2(fu),num2(sj),"—","—","—",bj,vc,pm,cb,ot,fm]);return;}
     const c=thr==null?35:thr;let bolsa=0;const M={W:0,nor:0,ew:0,sa:0,fes:0,fu:0,sj:0,dl:0,ini:null,bj:0,vc:0,pm:0,cb:0,ot:0,fm:0};let wk=null;
     const cierra=f=>{const cap=c*wk.n/7-wk.exc;const neto=wk.W-wk.paid;const dl=wk.ini<BOLSA_INICIO?0:neto-cap;const antes=bolsa;bolsa+=dl;
       if(f.slice(0,7)===ym){M.W+=wk.W;M.nor+=Math.min(neto,cap);M.ew+=wk.ew;M.sa+=wk.sa;M.fes+=wk.fes;M.fu+=wk.fu;M.dl+=dl;M.bj+=wk.b;M.vc+=wk.v;M.pm+=wk.p;M.cb+=wk.c;M.ot+=wk.o;M.fm+=wk.fm;if(M.ini===null)M.ini=antes;}
@@ -194,11 +196,12 @@ async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);co
       if(d.em>0){if(d.esF||d.dow===0)wk.fes+=d.em;else if(d.dow===6)wk.sa+=d.em;else wk.ew+=d.em;}
       if(d.dow===0)cierra(f);});
     B[w.id]={ini:M.ini==null?bolsa:M.ini,dl:M.dl,fin:bolsa};
-    filas.push([w.nombre,"Completa",c,dec(M.W),dec(M.nor),dec(M.ew),dec(M.sa),dec(M.fes),dec(M.fu),dec(M.sj),dec(M.ini==null?bolsa:M.ini),dec(M.dl),dec(bolsa),M.bj,M.vc,M.pm,M.cb,M.ot,M.fm]);});
+    filas.push([w.nombre,"Completa",c,num2(M.W),num2(M.nor),num2(M.ew),num2(M.sa),num2(M.fes),num2(M.fu),num2(M.sj),num2(M.ini==null?bolsa:M.ini),num2(M.dl),num2(bolsa),M.bj,M.vc,M.pm,M.cb,M.ot,M.fm]);});
   return{ym,ini,fin,lim,W,SU,FES,RH,dd,addDia,filas,B};}
 async function horasMesExcel(mes){let D;try{D=await datosMes(mes);}catch(e){toast(e.message);return;}const{filas,ym}=D;
-  const txt="﻿"+filas.map(r=>r.map(csvCel).join(";")).join("\r\n");
-  const a=el("a",{href:URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"})),download:"horas_"+ym+".csv"});
+  /* 30/11/2026: antes era un CSV (texto sin formato); ahora un Excel con formato (comun/excel-formato.js) */
+  const buf=await ExcelFormato.libro([{nombre:"Horas del mes",filas}],{titulo:"Horas del mes",sub:"Limpieza CIE  ·  "+mesNom(ym)+"  ·  la bolsa se cierra cada domingo; una semana cuenta en el mes de su domingo"});
+  const a=el("a",{href:URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),download:"horas_"+ym+".xlsx"});
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
 
 async function vTareas(v){const box=el("div",null,el("div",{class:"empty",text:"Cargando…"}));v.appendChild(el("details",{class:"ayuda",style:"margin:0 0 12px"},[el("summary",{style:"cursor:pointer;font-weight:600;color:var(--acc);padding:6px 0",text:"¿Qué es una tarea fija y una habitual?"}),el("p",{class:"hint",text:"Tareas fijas: se convierten solas en trabajos cada día que les toca («Todos» = de lunes a viernes en Semana, sábado y domingo en Finde). Tareas habituales: no tienen día; salen como botón al abrir una OT."})]));

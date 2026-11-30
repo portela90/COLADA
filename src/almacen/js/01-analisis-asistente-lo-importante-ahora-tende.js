@@ -84,7 +84,7 @@ function respIA(R){return el("div",{style:"display:grid;gap:10px;margin-top:6px"
     el("div",{class:"acciones",style:"padding:6px 10px"},el("button",{type:"button",class:"btn sec peq",text:"Excel",onclick:e=>excelPaso(p,r,e.currentTarget)}))])),
   el("p",{class:"hint",text:"Entendido como: "+(R.entendido||R.preg)})]);}
 async function excelPaso(p,r,btn){if(!downloads){toast("Esta vista no permite descargar archivos");return;}btn.disabled=true;try{await cargarXLSX();const X=window.XLSX,wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.json_to_sheet(r.rows.length?r.rows:[{"Sin datos":""}]),"Datos");
-  await downloads.save({filename:(p.titulo||"Consulta").replace(/[\\/:*?"<>|«»]/g,"").slice(0,60)+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado");}catch(e){toast("No se pudo crear el Excel");}btn.disabled=false;}
+  await downloads.save({filename:(p.titulo||"Consulta").replace(/[\\/:*?"<>|«»]/g,"").slice(0,60)+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:(p.titulo||"Consulta"),sub:"MAPRI · Almacén"})])});toast("Excel descargado");}catch(e){toast("No se pudo crear el Excel");}btn.disabled=false;}
 
 /* números clave para la página Inicio (inicio.html): se guardan solo si cambian, como mucho cada 20 s */
 /* periodos para comparar: este mes hasta hoy, el mes pasado hasta el mismo día y los últimos 6 meses */

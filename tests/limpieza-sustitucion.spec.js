@@ -4,6 +4,7 @@ const fs = require('fs');
 const { expect, test } = require('@playwright/test');
 const { abre, ADMIN } = require('./limp');
 const { R } = require('./mocks/limpieza');
+const { filasExcel } = require('./util');
 
 const guarda = {};
 test.beforeEach(() => { ['trabajadores_admin', 'sust_rango', 'horas_dia_leer', 'horas_rango', 'ots_dia', 'ots_rango'].forEach(k => { guarda[k] = R[k]; }); });
@@ -35,7 +36,7 @@ test('Horas del día: a quien cubre le salen las horas del que falta y la difere
 test('Excel del mes y detalle: horas por sustitución justificadas y dentro de lo trabajado', async ({ page }) => {
   preparar(); R.ots_rango = [];
   const { err } = await abre(page, ADMIN, '?ir=resumen');
-  const lee = async nombre => { const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: nombre }).click()]); return fs.readFileSync(await dl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').map(l => l.split(';')); };
+  const lee = async nombre => { const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: nombre }).click()]); const x = filasExcel(fs.readFileSync(await dl.path())); return x[x._hojas[0]]; };
   const X = await lee('Descargar horas del mes');
   const col = X[0].indexOf('Horas por sustitución (justificadas)'); expect(col).toBeGreaterThan(0);
   const ah = X.find(r => r[0] === 'Ahmed El Hait');
@@ -57,7 +58,7 @@ test('Falta «Compensa horas (bolsa)»: sale en Horas del día, tiene su columna
   preparar(); R.ots_rango = [];
   R.horas_dia_leer = R.trabajadores_admin.filter(w => w.rol !== 'admin').map(w => ({ id: w.id, nombre: w.nombre, jornada: 'completa', horario: w.horario.miercoles, trabajadas: null, fuera: 0, falta: null }));
   const { err } = await abre(page, ADMIN, '?ir=resumen');
-  const lee = async () => { const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar horas del mes' }).click()]); return fs.readFileSync(await dl.path(), 'utf8').replace(/^﻿/, '').split('\r\n').map(l => l.split(';')); };
+  const lee = async () => { const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar horas del mes' }).click()]); const x = filasExcel(fs.readFileSync(await dl.path())); return x[x._hojas[0]]; };
   const num = s => +String(s).replace(',', '.');
   // lunes 12 y miércoles 14/10: Ahmed no viene (8 h cada día). La bolsa cuenta semanas cerradas (de lunes a domingo)
   const dos = falta => ['2026-10-12', '2026-10-14'].map(fecha => ({ fecha, trabajador: 'w3', nombre: 'Ahmed El Hait', trabajadas: null, fuera: 0, falta, nota: null, extra_mano: null }));

@@ -162,7 +162,7 @@ async function pdfMes(I,pr){await libPDF();const{jsPDF}=window.jspdf;const doc=n
 
 /* Excel con formato (30/11/2026). SheetJS gratis no guarda colores ni bordes: para este informe se usa ExcelJS
    (gratis, licencia MIT), que sí. Se carga solo al descargar el informe. */
-const libExcelJS=()=>cargaLib(["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js","https://cdn.jsdelivr.net/npm/exceljs@4.3.0/dist/exceljs.min.js"],()=>!!window.ExcelJS,"el Excel");
+const libExcelJS=()=>ExcelFormato.carga();/* comun/excel-formato.js */
 async function xlsxMes(I){await libExcelJS();const wb=new ExcelJS.Workbook();wb.creator=S.yo.nombre;wb.created=new Date();
   const AZ="FF1F4E79",AZ2="FFDCE6F1",LIN="FFD6DEE6",ZEB="FFF5F8FB",NAR="FFFDECD6",CEL="FFDDECFA",GRIS="FF8A96A3",TXT="FF16212C";
   const H='#,##0.0;-#,##0.0;"–"',HB='#,##0.0;[Red]-#,##0.0;"–"',N='0;-0;"–"';

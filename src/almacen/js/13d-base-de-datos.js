@@ -177,7 +177,7 @@ function pintaEv(E,res,B,pon){const D=E.D,L0=E.filas;if(E.rel)L0.__rel=true;
 async function excelEv(D,L,btn){if(!downloads){toast("Esta vista no permite descargar archivos");return;}btn.disabled=true;
   try{await cargarXLSX();const X=window.XLSX,wb=X.utils.book_new();const rows=L.map(e=>({"Fecha":e.f,"Pieza":e.ref,"Modelo":e.mod||"","Máquina":maqTxt(e),"Cantidad":Math.round(e.cant*100)/100,"Unidad":e.ud,"Importe (€)":e.eur?Math.round(e.eur*100)/100:"","Motivo":e.txt||"","Detalle":e.det||"","Estado":e.est||"","Quién":e.quien||""}));
     X.utils.book_append_sheet(wb,X.utils.json_to_sheet(rows.length?rows:[{"Fecha":"Sin datos"}]),D.nom.slice(0,31));
-    await downloads.save({filename:D.nom.replace(/[^\wáéíóúñ]+/gi,"_")+"_"+hoy()+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado");}
+    await downloads.save({filename:D.nom.replace(/[^\wáéíóúñ]+/gi,"_")+"_"+hoy()+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:D.nom,sub:"MAPRI · Almacén"})])});toast("Excel descargado");}
   catch(e){toast(e&&e.code==="declined"?"Descarga cancelada":"No se pudo crear el Excel");}btn.disabled=false;}
 const plGrupo=g=>{const w=g.toLowerCase().split(" ");w[0]=/[aeiou]$/.test(w[0])?w[0]+"s":/ø/.test(w[0])?w[0]:w[0]+"es";return w.join(" ");};
 /* lo que se sugiere mientras se escribe */
@@ -255,5 +255,5 @@ async function excelBD(T,btn,sel){if(!downloads){toast("Esta vista no permite de
     orden.forEach(k=>{const D=T[k];const rows=(sel&&k===t0?sel.filas:D.filas()).map(x=>Object.fromEntries(D.cols.map(c=>[c[0],c[1](x)])));
       const ws=X.utils.json_to_sheet(rows.length?rows:[{[D.cols[0][0]]:"Sin datos"}]);ws["!cols"]=D.cols.map(c=>({wch:Math.min(40,Math.max(10,c[0].length+2))}));
       X.utils.book_append_sheet(wb,ws,D.nom.slice(0,31).replace(/[\\/?*[\]:]/g,""));});
-    await downloads.save({filename:"Base_de_datos_fabrica_"+hoy()+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado");
+    await downloads.save({filename:"Base_de_datos_fabrica_"+hoy()+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:"Base de datos de fábrica",sub:"MAPRI · Almacén"})])});toast("Excel descargado");
   }catch(e){toast(e&&e.code==="declined"?"Descarga cancelada":"No se pudo crear el Excel");}btn.disabled=false;}

@@ -65,7 +65,7 @@ const cCant=r=>fmtN(r.cant)+" "+(r.uds.size===1?r.ud:"uds");
 const cEnvTxt=e=>e&&e.n?"≈ "+fmtN(Math.round(e.n*10)/10)+" "+e.t+(Math.round(e.n*10)/10===1?"":"s"):"—";
 async function cExcel(nombre,filas,btn){if(!downloads){toast("Esta vista no permite descargar archivos");return;}btn.disabled=true;
   try{await cargarXLSX();const X=window.XLSX,wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.json_to_sheet(filas),nombre.slice(0,30));
-    await downloads.save({filename:nombre.replace(/[\\/:*?"<>|«»]/g,"")+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado");}
+    await downloads.save({filename:nombre.replace(/[\\/:*?"<>|«»]/g,"")+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:nombre,sub:"MAPRI · Almacén"})])});toast("Excel descargado");}
   catch(e){toast("No se pudo crear el Excel");}btn.disabled=false;}
 const conEur=L=>L.some(x=>x.eur>0);
 const cBarras=(titulo,R,campo,fmt)=>{const box=el("div",{style:"padding:4px 10px 10px"});

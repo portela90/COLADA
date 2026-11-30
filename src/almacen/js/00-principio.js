@@ -437,7 +437,7 @@ async function qExcel(q,L,titulo,btn){if(!downloads){toast("Esta vista no permit
     const w0=X.utils.aoa_to_sheet(cab);w0["!cols"]=[{wch:24},{wch:60}];X.utils.book_append_sheet(wb,w0,"Consulta");
     if(q.grp!=="det")X.utils.book_append_sheet(wb,X.utils.json_to_sheet(qAgrupa(L,q).map(r=>({[Q_GRP[q.grp]]:qNomGrupo(r.k,q.grp),"Veces":r.n,"Cantidad":r2(r.cant),"Gasto (€)":r2(r.eur),"Sin precio":r.sinP}))),"Resumen");
     X.utils.book_append_sheet(wb,X.utils.json_to_sheet(qOrdDet(L,q).map(h=>({"Fecha":h.f,"Tipo":h.tipo,"Máquina":h.maq,"Zona":h.zona,"Artículo / modelo":h.art,"Eje":h.eje,"Ø":h.diam,"Motivo":h.motivo,"Responsable":h.resp,"Cantidad":h.cant,"Unidad":h.ud,"Gasto (€)":r2(h.eur),"Estado":h.estado||"","Notas":h.nota}))),"Detalle");
-    await downloads.save({filename:"Consulta "+titulo.replace(/[\\/:*?"<>|«»]/g,"").slice(0,60)+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado");}
+    await downloads.save({filename:"Consulta "+titulo.replace(/[\\/:*?"<>|«»]/g,"").slice(0,60)+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:"Consulta: "+titulo,sub:"MAPRI · Almacén"})])});toast("Excel descargado");}
   catch(e){toast("No se pudo crear el Excel");}btn.disabled=false;}
 /* poner precio a varios artículos de golpe (los que se han usado sin precio) */
 function preciosArts(L,despues){const val={};L.forEach(a=>{val[a.id]=a.precio||"";});

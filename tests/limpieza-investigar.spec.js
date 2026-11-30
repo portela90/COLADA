@@ -5,7 +5,7 @@ const XLSX = require('xlsx');
 const { expect, test } = require('@playwright/test');
 const { abre, ADMIN, OPER } = require('./limp');
 const { R } = require('./mocks/limpieza');
-const { desbordes } = require('./util');
+const { desbordes, hojaObjetos } = require('./util');
 
 const guarda = {};
 test.beforeEach(() => { ['ots_rango', 'horas_rango', 'sust_rango'].forEach(k => { guarda[k] = R[k]; }); });
@@ -45,8 +45,8 @@ test('Investigar: tipos de problema, sitios que se repiten, ficha y Excel', asyn
   await expect(d).toContainText('F19 ha tenido 4 fugas o derrames de aceite entre el 05/10/2026 y el 28/10/2026: una cada 7,7 días de media. Se han empleado 2 h en limpiarlas.');
   await expect(d.locator('tbody tr')).toHaveCount(4);
   const [dl] = await Promise.all([page.waitForEvent('download'), d.getByRole('button', { name: 'Excel' }).click()]);
-  const wb = XLSX.read(fs.readFileSync(await dl.path()));
-  expect(XLSX.utils.sheet_to_json(wb.Sheets['Repeticiones']).map(r => r['Fecha'])).toEqual(['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-28']);
+  const buf = fs.readFileSync(await dl.path());
+  expect(hojaObjetos(buf, 'Repeticiones').map(r => r['Fecha'])).toEqual(['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-28']);
   expect(err.filter(e => !/jspdf|autoTable/i.test(e))).toEqual([]);
 });
 
@@ -57,8 +57,8 @@ test('Investigar: saturación = tiempo en trabajos / horas de jornada', async ({
   const fila = page.locator('#invSat tr', { hasText: 'Ahmed El Hait' });
   await expect(fila).toContainText('176 h'); await expect(fila).toContainText('1 h 50 min'); await expect(fila).toContainText('1 %');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel', exact: true }).click()]);
-  const wb = XLSX.read(fs.readFileSync(await dl.path()));
-  const ah = XLSX.utils.sheet_to_json(wb.Sheets['Saturación']).find(r => r['Persona'] === 'Ahmed El Hait');
+  const buf = fs.readFileSync(await dl.path());
+  const ah = hojaObjetos(buf, 'Saturación').find(r => r['Persona'] === 'Ahmed El Hait');
   expect(ah['Jornada (h)']).toBe(176); expect(ah['En trabajos (h)']).toBe(1.8); expect(ah['En problemas (h)']).toBe(1.5);
   expect(err.filter(e => !/jspdf|autoTable/i.test(e))).toEqual([]);
 });
@@ -91,12 +91,12 @@ test('Investigar: huecos cortos cuentan como desplazamiento y los tiempos que no
   await raros.locator('.op-back').click(); await page.waitForTimeout(300);
   // Abdoul: el viernes cuenta su jornada (8 h), no 16 h
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel', exact: true }).click()]);
-  const wb = XLSX.read(fs.readFileSync(await dl.path()));
-  const S = XLSX.utils.sheet_to_json(wb.Sheets['Saturación']);
+  const buf = fs.readFileSync(await dl.path());
+  const S = hojaObjetos(buf, 'Saturación');
   const fa = S.find(x => x['Persona'] === 'Abdoul kader Maiga'), fh = S.find(x => x['Persona'] === 'Ahmed El Hait');
   expect(fa['Saturación (%)']).toBe(Math.round(480 * 100 / (176 * 60)));
   expect(fh['Desplazamiento y preparación (h)']).toBe(0.3);
-  expect(XLSX.utils.sheet_to_json(wb.Sheets['No cuadran']).length).toBe(3);
+  expect(hojaObjetos(buf, 'No cuadran').length).toBe(3);
   expect(await desbordes(page)).toEqual([]);
   expect(err.filter(e => !/jspdf|autoTable/i.test(e))).toEqual([]);
 });
@@ -143,7 +143,9 @@ test('Pregúntale: entiende la pregunta y contesta con la cifra, la tabla y los 
   // Excel de la respuesta
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel de esta respuesta' }).click()]);
   const wb = XLSX.read(fs.readFileSync(await dl.path()));
-  expect(XLSX.utils.sheet_to_json(wb.Sheets['Respuesta'], { header: 1 })[0]).toEqual(['Pregunta', '¿Quién no pulsa Empezar?']);
+  const A = XLSX.utils.sheet_to_json(wb.Sheets['Respuesta'], { header: 1 });
+  expect(A[0][0]).toBe('Pregúntale: ¿Quién no pulsa Empezar?'); // título arriba (Excel con formato)
+  expect(A.find(r => r[0] === 'Pregunta')).toEqual(['Pregunta', '¿Quién no pulsa Empezar?']);
   expect(err.filter(e => !/jspdf|autoTable/i.test(e))).toEqual([]);
 });
 

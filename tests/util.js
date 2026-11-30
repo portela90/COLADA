@@ -74,4 +74,20 @@ async function desbordes(page) {
     return out.slice(0, 5);
   });
 }
-module.exports = { ROOT, montar, original, vigila, pulsa, desbordes, fechaPruebas };
+/* Lee un Excel de las apps (30/11/2026: ahora llevan título arriba). Devuelve cada hoja como filas desde la cabecera
+   (la primera fila con 2 o más datos), con los valores en texto como salían en los CSV: fechas aaaa-mm-dd y números con coma.
+   hojaObjetos(buf, hoja): las filas como objetos {cabecera: valor} con los valores tal cual (números como números). */
+function ymdExcel(d) { return new Date(d.getTime() + 12 * 3600e3).toISOString().slice(0, 10); }
+function filasExcel(buf) {
+  const XLSX = require('xlsx'); const wb = XLSX.read(buf, { cellDates: true }); const out = { _hojas: wb.SheetNames };
+  wb.SheetNames.forEach(n => { const A = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' });
+    let i = A.findIndex(r => r.filter(v => v !== '').length >= 2); if (i < 0) i = 0;
+    out[n] = A.slice(i).map(r => r.map(v => v instanceof Date ? ymdExcel(v) : typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : String(v))); });
+  return out;
+}
+function hojaObjetos(buf, hoja) {
+  const XLSX = require('xlsx'); const wb = XLSX.read(buf, { cellDates: true }); const A = XLSX.utils.sheet_to_json(wb.Sheets[hoja], { header: 1, raw: true, defval: '' });
+  let i = A.findIndex(r => r.filter(v => v !== '').length >= 2); if (i < 0) i = 0; const cab = A[i];
+  return A.slice(i + 1).map(r => { const o = {}; cab.forEach((k, j) => { if (k === '') return; let v = r[j]; if (v instanceof Date) v = ymdExcel(v); if (v !== '') o[k] = v; }); return o; });
+}
+module.exports = { ROOT, montar, original, vigila, pulsa, desbordes, fechaPruebas, filasExcel, hojaObjetos };

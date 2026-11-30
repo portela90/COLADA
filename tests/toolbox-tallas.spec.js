@@ -99,7 +99,7 @@ test('admin: pedido de ropa solo para los que marca y con las prendas que elige'
   // «No» a todos los marcados en pantalón
   await h.locator('[data-pk="pantalon"][data-pv="0"]').click();
   await expect(h.locator('.ped-res')).not.toContainText('pantalón');
-  await page.addScriptTag({ content: 'window.XLSX=window.XLSX||{utils:{book_new:()=>({S:[]}),json_to_sheet:r=>({r}),book_append_sheet:(w,s,n)=>w.S.push([n,s.r])},writeFile:(w,n)=>{window.__xl={n,S:w.S};}};' });
+  await page.addScriptTag({ content: 'window.XLSX=window.XLSX||{utils:{book_new:()=>({S:[]}),json_to_sheet:r=>({r}),book_append_sheet:(w,s,n)=>w.S.push([n,s.r])},writeFile:(w,n)=>{window.__xl={n,S:w.S};}};\n/* el Excel con formato (comun/excel-formato.js) recibe el libro: se mira qué lleva */ if(window.ExcelFormato)window.ExcelFormato.guarda=async(w,n)=>{window.__xl={n,S:w.S};};' });
   await h.locator('[data-ok]').click(); await page.waitForTimeout(500);
   const xl = await page.evaluate(() => window.__xl);
   const ped = xl.S.find(x => x[0] === 'Pedido')[1];

@@ -124,7 +124,7 @@ async function excelCont(btn){if(!downloads){toast("Esta vista no permite descar
     const T=[];NAVES_CT.forEach(n=>CONT.forEach(([k])=>tramos(n,k).forEach(t=>T.push({Desde:t.f0,Hasta:t.f,Nave:n,Contador:nomCont(k),Litros:t.dif,"Días laborables":t.lab,"Litros por día":Math.round(t.lpd*10)/10,Aviso:t.raro==="baja"?"El contador baja":t.raro==="alto"?"Mucho más de lo normal":""}))));
     if(typeof tramosAgua==="function")tramosAgua().forEach(t=>T.push({Desde:t.f0,Hasta:t.f,Nave:"Agua (un solo contador)",Contador:"Agua",Litros:"","Días laborables":t.d,"Litros por día":"","m³":t.dif,"m³ por día":Math.round(t.mpd*100)/100,Aviso:t.raro==="baja"?"El contador baja":t.raro==="alto"?"Mucho más de lo normal":""}));
     X.utils.book_append_sheet(wb,X.utils.json_to_sheet(T.length?T:[{Desde:"Sin datos"}]),"Consumos");
-    await downloads.save({filename:"Contadores_aceite_"+hoy()+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado");}
+    await downloads.save({filename:"Contadores_aceite_"+hoy()+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:"Contadores de aceite",sub:"MAPRI · Almacén"})])});toast("Excel descargado");}
   catch(e){toast(e&&e.code==="declined"?"Descarga cancelada":"No se pudo crear el Excel");}btn.disabled=false;}
 /* para Consultas: cada tramo es un «consumo» con litros */
 const evCont=()=>{const o=[];NAVES_CT.forEach(n=>CONT.forEach(([k,nom])=>tramos(n,k).forEach(t=>{if(t.dif<0)return;o.push({f:t.f,ts:t.r.ts||0,maq:null,nave:n,ref:nom,cant:t.dif,ud:"l",eur:0,quien:t.por,txt:t.raro?"Consumo raro":"",det:t.lab>1?"en "+t.lab+" días laborables":"",fam:"Contadores"});})));return o;};

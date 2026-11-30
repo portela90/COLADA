@@ -8,6 +8,7 @@ const ExcelJS = require('exceljs');
 const fs = require('fs');
 const { abre, ADMIN } = require('./limp');
 const { R } = require('./mocks/limpieza');
+const { filasExcel } = require('./util');
 
 const SUST = [
   { id: 's1', ausente: 'w4', ausente_n: 'Josefa Ruiz', sustituto: 'w3', sustituto_n: 'Ahmed El Hait', desde: '2026-10-20', hasta: '2026-10-23', motivo: 'Baja', nota: 'Le duele la espalda ' },
@@ -93,8 +94,8 @@ test('Excel del informe mensual: ausencias con nota y quién cubrió, días trab
 test('Excel de horas del mes: la baja apuntada en «Faltas y sustituciones» cuenta como baja (no como horas trabajadas) y el permiso no resta de la bolsa', conDatos(async page => {
   const { err } = await abre(page, ADMIN, '?ir=resumen');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar horas del mes' }).click()]);
-  const txt = fs.readFileSync(await dl.path(), 'utf8').replace(/^﻿/, '');
-  const filas = txt.split('\r\n').map(l => l.split(';')); const cab = filas[0];
+  expect(dl.suggestedFilename()).toBe('horas_2026-10.xlsx'); // antes era un CSV
+  const x = filasExcel(fs.readFileSync(await dl.path())); const filas = x[x._hojas[0]]; const cab = filas[0];
   const de = (n, k) => filas.find(r => r[0] === n)[cab.indexOf(k)];
   expect(cab).toContain('Días de formación');
   expect(de('Josefa Ruiz', 'Días de baja')).toBe('4');

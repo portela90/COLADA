@@ -19,11 +19,14 @@
     const bl=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),u=URL.createObjectURL(bl),a=document.createElement("a");
     a.href=u;a.download=nombre;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove();},2000);return true;}
   async function exporta(tb,b){const t0=b.textContent;b.disabled=true;b.textContent="Preparando…";
-    try{await carga();const X=window.XLSX,F=filas(tb),ws=X.utils.aoa_to_sheet(F);
-      ws["!cols"]=(F[0]||[]).map((_,i)=>({wch:Math.min(40,Math.max(8,...F.map(f=>String(f[i]==null?"":f[i]).length+2)))}));
-      const wb=X.utils.book_new(),tt=titulo(tb);X.utils.book_append_sheet(wb,ws,tt.slice(0,31).replace(/[\[\]*?:\/\\]/g,"")||"Hoja1");
+    try{const F=filas(tb),tt=titulo(tb);
       const d=new Date(),f=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-      await guarda(tt+" "+f+".xlsx",X.write(wb,{bookType:"xlsx",type:"array"}));}
+      let buf;
+      if(window.ExcelFormato)buf=await ExcelFormato.libro([{nombre:tt,filas:F}],{titulo:tt,sub:document.title||""});/* con formato (comun/excel-formato.js) */
+      else{await carga();const X=window.XLSX,ws=X.utils.aoa_to_sheet(F);
+        ws["!cols"]=(F[0]||[]).map((_,i)=>({wch:Math.min(40,Math.max(8,...F.map(f=>String(f[i]==null?"":f[i]).length+2)))}));
+        const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,tt.slice(0,31).replace(/[\[\]*?:\/\\]/g,"")||"Hoja1");buf=X.write(wb,{bookType:"xlsx",type:"array"});}
+      await guarda(tt+" "+f+".xlsx",buf);}
     catch(e){alertaSuave("No se pudo hacer el Excel: "+(e.message||e));}
     finally{b.disabled=false;b.textContent=t0;}}
   function alertaSuave(m){if(typeof window.toast==="function")return window.toast(m);const d=document.createElement("div");d.textContent=m;d.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#16212C;color:#fff;padding:10px 16px;border-radius:999px;z-index:99;font:14px system-ui";document.body.appendChild(d);setTimeout(()=>d.remove(),3500);}

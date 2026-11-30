@@ -249,6 +249,7 @@ async function excelCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));
   rt.eachCell(c=>{c.font={bold:true};c.fill=GRIS;c.border=borde;});[5,6,7,8].forEach(i=>rt.getCell(i).numFmt="#,##0.0");
   [11,9,9,20,13,13,12,12,50].forEach((w,i)=>wg.getColumn(i+1).width=w);wg.views=[{state:"frozen",ySplit:3}];
   wb.worksheets.slice().forEach(w=>{if(w.name!=="Resumen"&&s["h:"+w.name]===false)wb.removeWorksheet(w.id);});
+  if(window.ExcelFormato)ExcelFormato.retoca(wb,{titulo:"Cierre de "+tit});/* mismos colores que los demás Excel (comun/excel-formato.js) */
   return wb.xlsx.writeBuffer();
 }
 /* Enviar el cierre por correo (Excel + resumen) con la función enviar-cierre de Supabase */

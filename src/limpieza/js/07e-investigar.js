@@ -196,7 +196,7 @@ function invLista(tit,L,per){L=(L||[]).slice().sort((a,b)=>(b.fecha+(b.creado||"
     [{t:"Cerrar",cls:"sec"},{t:"Excel",fn:async()=>{try{await libXLSX();const wb=XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(L.map(o=>({"Fecha":o.fecha,"Trabajo":o.titulo,"Descripción":o.descripcion||"","Dónde":invSitio(o),"Quién":o.hecho_por_n||(o.nombres||[]).join(", "),"Estado":o.estado,
         "Minutos":o.estado==="hecha"?Math.round(invMin(o)):null,"Tiempo real":invReal(o)?"Sí":"Estimado","Fotos":o.nfotos||0}))),"Trabajos");
-      bajar(new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"trabajos-"+tit.replace(/\W+/g,"_").slice(0,40)+".xlsx");}catch(e){toast(e.message);}return false;}}]);}
+      bajar(new Blob([await ExcelFormato.escribe(wb,{titulo:"Trabajos: "+tit,sub:"Limpieza CIE"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"trabajos-"+tit.replace(/\W+/g,"_").slice(0,40)+".xlsx");}catch(e){toast(e.message);}return false;}}]);}
 
 /* ---------- PDF ---------- */
 async function invDoc(tit,sub){await libPDF();const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:"mm",format:"a4"});const W=210,M=14,AZ=[31,78,121];
@@ -237,8 +237,8 @@ async function invXLSX(X,F){await libXLSX();const wb=invLibro();
   invHoja(wb,"Repetidos",X.rep.map(g=>({"Sitio":g.sitio,"Problema":invCatN(g.cat),"Veces":g.n,"Tiempo (h)":invHd(g.min),"Cada (días)":g.cada!=null?Math.round(g.cada*10)/10:null,"Primera":g.pri,"Última":g.ult,"Sigue pasando":g.sigue?"Sí":"No","Periodo anterior":g.ant})));
   invHoja(wb,"Avisos de problemas",X.P.map(o=>({"Fecha":o.fecha,"Hora":o.creado?hora(o.creado):"","Sitio":invSitio(o),"Problema":invCatN(invCat(o)),"Trabajo":o.titulo,"Descripción":o.descripcion||"","Quién lo atendió":o.hecho_por_n||"","Estado":o.estado,"Minutos":o.estado==="hecha"?Math.round(invMin(o)):null,"Tiempo real":invReal(o)?"Sí":"Estimado"})));
   invHoja(wb,"Trabajos",X.trab.map(t=>({"Trabajo":t.t,"Tipo":t.prob?"Problema":t.plan?"Fija":"Otro","Veces":t.n,"Tiempo (h)":invHd(t.min),"Media (min)":Math.round(t.min/t.n),"Máximo (min)":Math.round(t.max)})));
-  return new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
+  return new Blob([await ExcelFormato.escribe(wb,{titulo:"Investigar: tiempos y problemas de limpieza",sub:"CIE Inyectametal  ·  del "+fDMA(F.d0)+" al "+fDMA(F.d1)})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
 async function invXLSXSitio(g,F){await libXLSX();const wb=invLibro();
   invHoja(wb,"Repeticiones",g.L.map(o=>({"Fecha":o.fecha,"Hora":o.creado?hora(o.creado):"","Sitio":g.sitio,"Problema":invCatN(g.cat),"Trabajo":o.titulo,"Descripción":o.descripcion||"","Quién lo atendió":o.hecho_por_n||o.creado_por_n||"","Minutos":o.estado==="hecha"?Math.round(invMin(o)):null,"Tiempo real":invReal(o)?"Sí":"Estimado","Fotos":o.nfotos||0})));
   invHoja(wb,"Resumen",[{"Resumen":invFrase(g)}]);
-  return new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
+  return new Blob([await ExcelFormato.escribe(wb,{titulo:"Problema que se repite: "+g.sitio,sub:"Limpieza CIE  ·  del "+fDMA(F.d0)+" al "+fDMA(F.d1)})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}

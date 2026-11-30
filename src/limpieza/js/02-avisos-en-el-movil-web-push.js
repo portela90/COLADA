@@ -204,7 +204,8 @@ async function hacerXLSX(O,X,desde,hasta){await libXLSX();const wb=XLSX.utils.bo
   add(ord(O),"Trabajos");add(ord(X.inc),"Incidencias");
   {const RP=problemasRepetidos(O);const ws=XLSX.utils.json_to_sheet(RP.length?RP.map(g=>({"Problema":g.tema,"Veces":g.n,"Dónde":lugTxt(g),"Última vez":g.ult,"Avisado por":Object.keys(g.quien).join(", "),"Avisos":g.ots.map(o=>o.fecha+" "+o.titulo).join(" | ")})):[{"Problema":"Nada repetido"}]);
    ws["!cols"]=[{wch:24},{wch:7},{wch:30},{wch:12},{wch:30},{wch:80}];XLSX.utils.book_append_sheet(wb,ws,"Repetidos");}
-  return new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
+  /* con formato (comun/excel-formato.js) */
+  return new Blob([await ExcelFormato.escribe(wb,{titulo:"Informe semanal de limpieza",sub:"CIE Inyectametal  ·  Semana "+numSemana(desde)+", del "+fDMA(desde)+" al "+fDMA(hasta)})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
 function bajar(blob,nombre){
   /* 1) menú de compartir del móvil (en iPhone: "Guardar en Archivos"); 2) abrir en pestaña nueva; 3) descarga clásica */
   const f=blob instanceof File?blob:new File([blob],nombre,{type:blob.type});

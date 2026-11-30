@@ -90,7 +90,7 @@ async function excelTallas(Fs,btn,nombre){
     const filas=Fs.map(filaTallas), wb=XLSX.utils.book_new(), ws=XLSX.utils.json_to_sheet(filas);
     ws['!cols']=Object.keys(filas[0]||{}).map(k=>({wch:Math.max(12,Math.min(40,k.length+2))}));
     XLSX.utils.book_append_sheet(wb,ws,'Tallas y EPI');
-    XLSX.writeFile(wb,(nombre||'tallas-y-epi')+'-'+hoyISO()+'.xlsx');
+    await ExcelFormato.guarda(wb,(nombre||'tallas-y-epi')+'-'+hoyISO()+'.xlsx',{titulo:'Tallas de ropa y EPI',sub:'CIE Inyectametal'});/* con formato (comun/excel-formato.js) */
   }catch(e){ toast(e.message,true); }
   finally{ if(btn) busy(btn,false); }
 }
@@ -201,5 +201,5 @@ async function excelPedidoDe(M,orden){
   await cargaXLSX();
   const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(filas);ws['!cols']=[{wch:40},{wch:12},{wch:14},{wch:70}];XLSX.utils.book_append_sheet(wb,ws,'Pedido');
   const w2=XLSX.utils.json_to_sheet(det);w2['!cols']=[{wch:30},{wch:40},{wch:12},{wch:8}];XLSX.utils.book_append_sheet(wb,w2,'Por persona');
-  XLSX.writeFile(wb,'pedido-ropa-'+hoyISO()+'.xlsx');toast('Pedido descargado: '+M.length+(M.length===1?' persona':' personas'));
+  await ExcelFormato.guarda(wb,'pedido-ropa-'+hoyISO()+'.xlsx',{titulo:'Pedido de ropa y botas',sub:'CIE Inyectametal'});toast('Pedido descargado: '+M.length+(M.length===1?' persona':' personas'));
 }

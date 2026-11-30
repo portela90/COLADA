@@ -125,7 +125,8 @@ const INF_COL_BASE=[
 window.INF={app:"MAPRI · Colada",bloques:INF_COL,base:INF_COL_BASE,perDef:"ud",
   periodos:[["ud","Último parte"]].concat(INFP),perExtra:k=>{if(k==="ud"){const d=diaParte()||hoy();return{d,h:d};}return null;},
   lista:()=>cfg.informes||[],guardar:async L=>{cfg.informes=L;await saveCfg();},
-  excel:async hs=>{const X=await cargarExcelJS(),wb=new X.Workbook();hs.forEach(h=>{const ws=wb.addWorksheet(h.nombre);
+  excel:async hs=>{if(window.ExcelFormato)return ExcelFormato.libro(hs.map(h=>({nombre:h.nombre,filas:h.lineas?h.lineas.map(x=>[x]):h.filas,titulo:h.lineas?null:h.nombre,sub:"MAPRI · Colada"})));/* con formato (comun/excel-formato.js) */
+    const X=await cargarExcelJS(),wb=new X.Workbook();hs.forEach(h=>{const ws=wb.addWorksheet(h.nombre);
       if(h.lineas){h.lineas.forEach(x=>ws.addRow([x]));ws.getColumn(1).width=110;ws.getRow(1).font={bold:true,size:13};return;}
       const ks=Object.keys(h.filas[0]||{});const hr=ws.addRow(ks);hr.font={bold:true};h.filas.forEach(f=>ws.addRow(ks.map(k=>f[k])));ks.forEach((k,i)=>ws.getColumn(i+1).width=Math.max(10,Math.min(40,k.length+4)));});
     return wb.xlsx.writeBuffer();},

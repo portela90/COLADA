@@ -73,7 +73,7 @@ async function excelInforme(desde,hasta){try{await cargarXLSX();const X=window.X
   const res=DIAM.filter(x=>porD[x]).map(x=>{const a=pistArt(x);return{"Código material":a&&a.cod||"","Descripción":"Pistón "+x,"Cantidad":porD[x],"Unidad":"ud","Desde":desde,"Hasta":hasta};});
   X.utils.book_append_sheet(wb,X.utils.json_to_sheet(res.length?res:[{"Sin consumos":""}]),"Consumo por material");
   X.utils.book_append_sheet(wb,X.utils.json_to_sheet(cam.length?cam.map(p=>{const a=pistArt(p.diam);const mq=cat.maquinas.find(z=>z.id===p.maq);return{"Fecha":p.f,"Código material":a&&a.cod||"","Descripción":"Pistón "+p.diam,"Cantidad":+p.cant||1,"Unidad":"ud","Tipo":p.inc?"Pérdida: dar como consumido":"Cambio en máquina","Inyectora":p.inc?"":maqN(p.maq),"Nave":p.inc?p.nave:mq&&mq.nave||"","Motivo":p.inc?p.motivo+(p.nota?" · "+p.nota:""):cap(p.motivo),"Responsable":p.resp?respTxt(p.resp):"","Pistón usado":cap(p.dest||""),"Salió de":almDeCambio(p),"Observaciones":p.nota||""};}):[{"Sin consumos":""}]),"Detalle");
-  await downloads.save({filename:"Consumo_pistones_"+desde+(desde!==hasta?"_a_"+hasta:"")+".xlsx",data:new Blob([X.write(wb,{bookType:"xlsx",type:"array"})])});toast("Excel descargado");
+  await downloads.save({filename:"Consumo_pistones_"+desde+(desde!==hasta?"_a_"+hasta:"")+".xlsx",data:new Blob([await ExcelFormato.escribe(wb,{titulo:"Consumo de pistones del "+desde.split("-").reverse().join("/")+(desde!==hasta?" al "+hasta.split("-").reverse().join("/"):""),sub:"MAPRI · Almacén"})])});toast("Excel descargado");
 }catch(e){toast(e&&e.code==="declined"?"Descarga cancelada":"No se pudo crear el Excel");}}
 
 /* ===== INFORMES DE CONSUMO POR PERSONA (aceites, taladrinas y consumibles; los pistones tienen su informe) ===== */
@@ -218,7 +218,7 @@ async function exportarExcel(btn){if(!downloads){toast("Esta vista no permite de
     add("Dotación almacenes",[].concat(...lineas().map(l=>faltas(l.id).map(f=>({"Almacén":l.nom,"Artículo":f.a.desc,"Debe haber":f.obj,"Hay":f.st,"Falta":f.falta})))));
     add("Proveedores",cat.proveedores.map(p=>({"Nombre":p.nom,"Suministra":p.sum||"","CIF":p.cif||"","Nº cliente":p.codCli||"","Contacto":p.contacto||"","Teléfono":p.tel||"","WhatsApp":p.wa||"","Email":p.email||"","Dirección":p.dir||"","Plazo (días)":p.plazo||"","Pedido mínimo":p.pedMin||"","Notas":p.notas||""})));
     add("Operarios",(cat.operarios||[]).map(o=>({"Nº":o.num||"","Nombre":o.nom||""})));
-    const out=X.write(wb,{bookType:"xlsx",type:"array"});
+    const out=await ExcelFormato.escribe(wb,{titulo:"Copia del almacén (todos los datos)",sub:"MAPRI · Almacén"});
     await downloads.save({filename:"Almacen_MAPRI_"+hoy()+".xlsx",data:new Blob([out])});toast("Copia descargada");
   }catch(e){toast(e&&e.code==="declined"?"Descarga cancelada":"No se pudo crear el Excel: "+(e&&(e.message||e.code)||"error"));}
   btn.disabled=false;btn.textContent=t0;}

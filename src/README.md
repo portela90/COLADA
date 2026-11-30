@@ -29,6 +29,8 @@ En `comun/`:
 - `errlog.js` — el registro de errores.
 - `graficos.js` — los gráficos (ECharts).
 - `escaner.js` — el escáner de QR y códigos de barras.
+- `excel-formato.js` — los Excel con formato (título azul, cabecera fija con filtros, rayado, fechas y números). Lo usan todas las apps; no se usa en las plantillas que se rellenan y se vuelven a subir.
+- `excel-tablas.js` — el botón «Excel» encima de cada tabla.
 - `aviso-version.js` — el aviso de «hay una versión nueva».
 - `base.css` — lo mínimo para que la página no parpadee al cargar.
 

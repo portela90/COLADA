@@ -50,6 +50,7 @@ async function excelAnual(y){const X=await cargarExcelJS(),wb=new X.Workbook(),M
       const row=we.addRow([i?"":Mayus(nomMes(x.m)),i?"":(C?f(C.ts.slice(0,10)):"No"),i?"":(C&&C.por)||"",i?"":(E.enviado?f(E.enviado.slice(0,10)):"No"),i?"":(Object.keys(F).length?"Sí":"No"),
         z?z.nave+" "+MAT[z.mat].nom:"",z?r0(z.fin.kg):"",fb&&fb.fin!=null?r0(fb.fin):"",z&&fb&&fb.fin!=null?r0(z.fin.kg-fb.fin):""]);nums(row,7);});});
   [16,12,14,12,12,16,14,16,12].forEach((w,i)=>we.getColumn(i+1).width=w);
+  if(window.ExcelFormato)ExcelFormato.retoca(wb,{titulo:"Aluminio · año "+y});/* mismos colores que los demás Excel */
   return await wb.xlsx.writeBuffer();}
 function vInformeAnual(){const anos=[...new Set(Object.keys(meses).filter(m=>(meses[m]||[]).some(r=>!r.h)).map(m=>m.slice(0,4)))].sort().reverse();if(!anos.length)return null;
   if(!anoInf||!anos.includes(anoInf))anoInf=anos[0];const MS=mesesDelAno(anoInf),act=mesDe(hoy()),pas=MS.filter(m=>m<act),cerr=pas.filter(m=>(cfg.candado||{})[m]).length;
