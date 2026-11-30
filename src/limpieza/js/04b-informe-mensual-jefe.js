@@ -160,36 +160,92 @@ async function pdfMes(I,pr){await libPDF();const{jsPDF}=window.jspdf;const doc=n
   const np=doc.getNumberOfPages();for(let i=1;i<=np;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(...GR);doc.text(pdfTxt("Generado el "+fDMA(hoyISO())+" por "+S.yo.nombre+" · App Limpieza CIE"),M,292);doc.text("Página "+i+" de "+np,W-M,292,{align:"right"});}
   return doc.output("blob");}
 
-async function xlsxMes(I){await libXLSX();const wb=XLSX.utils.book_new();
-  const hoja=(aoa,nom,cols,filtro)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(w=>({wch:w}));if(filtro!=null)ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:filtro,c:0},e:{r:aoa.length-1,c:aoa[filtro].length-1}})};XLSX.utils.book_append_sheet(wb,ws,nom);};
-  const FK=["baja","vacaciones","permiso","formacion","compensa","otro"];
-  const tit=[["Informe mensual de limpieza: horas y ausencias · CIE"],[mesNom(I.ym)+", del "+fDMA(I.ini)+" al "+fDMA(I.lim)],[]];
-  hoja(tit.concat([["Persona","Jornada","Horas de contrato a la semana","Turno","Días trabajados","Horas trabajadas","De su jornada","Por sustitución","Otras de más (sobre su horario)","Extra pagadas entre semana","Extra pagadas sábado","Extra pagadas domingo y festivo","Fuera de presupuesto (ya dentro de las trabajadas)","Horas previstas por su horario","Días cubriendo a otros","A quién cubrió","Días de baja","Días de vacaciones","Días de permiso","Días de formación","Días compensando bolsa","Días de otra falta","Bolsa al inicio del mes","Variación de la bolsa","Bolsa al cierre","Trabajos hechos"]],
-    I.P.map(p=>{const T=p.T;return[p.w.nombre,p.w.jornada==="completa"?"Completa":p.w.jornada==="parcial"?"Parcial":"",p.w.horas_contrato!=null&&p.w.horas_contrato!==""?+p.w.horas_contrato:"",[p.w.turno_semana,p.w.turno_finde].filter(Boolean).join(" y "),
-      T.dias,r2(T.h),r2(T.jor),r2(T.sj),r2(T.mas),r2(T.ew),r2(T.sa),r2(T.fes),r2(T.fu),r2(T.prev),T.cubD,Object.keys(T.cubA).map(k=>k+": "+T.cubA[k]+" días").join("; "),...FK.map(k=>T.fal[k]||0),p.B?r2(p.B.ini):"",p.B?r2(p.B.dl):"",p.B?r2(p.B.fin):"",T.tr];})),
-    "Resumen",[28,11,10,20,9,10,10,10,10,10,10,10,14,11,10,40,8,8,8,8,8,8,10,10,10,9],3);
-  hoja([["Quién faltó","Motivo","Desde","Hasta","Días naturales","Días laborables (según su horario)","Nota","Le cubrió","Días que trabajó quien cubrió","Horas de quien cubrió","De ellas, de más por sustitución","Dónde se apuntó"]].concat(
-    I.A.map(a=>[a.nombre,a.mot,a.de,a.ha,a.nat,a.lab,a.nota,a.cub||(a.de_d==="Faltas y sustituciones"?"Nadie":""),a.cub?a.dc:"",a.cub?r2(a.hc):"",a.cub?r2(a.sjc):"",a.de_d])),
-    "Ausencias y quién cubrió",[28,12,11,11,8,10,40,24,10,10,12,22],I.A.length?0:null);
-  /* «Quién cubre»: una sola columna con la frase entera, para que no haya dudas de quién cubre a quién (30/11/2026:
-     con dos columnas «Le cubre» y «Cubre a» juntas, al bajar por la hoja no se veía cuál era cuál) */
+/* Excel con formato (30/11/2026). SheetJS gratis no guarda colores ni bordes: para este informe se usa ExcelJS
+   (gratis, licencia MIT), que sí. Se carga solo al descargar el informe. */
+const libExcelJS=()=>cargaLib(["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js","https://cdn.jsdelivr.net/npm/exceljs@4.3.0/dist/exceljs.min.js"],()=>!!window.ExcelJS,"el Excel");
+async function xlsxMes(I){await libExcelJS();const wb=new ExcelJS.Workbook();wb.creator=S.yo.nombre;wb.created=new Date();
+  const AZ="FF1F4E79",AZ2="FFDCE6F1",LIN="FFD6DEE6",ZEB="FFF5F8FB",NAR="FFFDECD6",CEL="FFDDECFA",GRIS="FF8A96A3",TXT="FF16212C";
+  const H='#,##0.0;-#,##0.0;"–"',HB='#,##0.0;[Red]-#,##0.0;"–"',N='0;-0;"–"';
+  const fecha=f=>{const[y,m,d]=f.split("-").map(Number);return new Date(Date.UTC(y,m-1,d));};
+  const sub="CIE Inyectametal  ·  "+mesNom(I.ym)+"  ·  del "+fDMA(I.ini)+" al "+fDMA(I.lim)+(I.lim<I.fin?" (mes en curso: datos hasta hoy)":"")+"  ·  generado el "+fDMA(hoyISO())+" por "+S.yo.nombre;
+  const borde={top:{style:"thin",color:{argb:LIN}},left:{style:"thin",color:{argb:LIN}},bottom:{style:"thin",color:{argb:LIN}},right:{style:"thin",color:{argb:LIN}}};
+  /* hoja con título, subtítulo, (bandas de grupo), cabecera fija y filtro. cols: [{t:título, w:ancho, f:formato, al:alineación}] */
+  const hoja=(nom,titulo,cols,filas,o)=>{o=o||{};const ws=wb.addWorksheet(nom,{properties:{defaultRowHeight:16},
+      pageSetup:{orientation:"landscape",paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.3,footer:.3}},
+      headerFooter:{oddFooter:"&L&8Informe mensual de limpieza · CIE&R&8Página &P de &N"}});
+    const nc=cols.length;ws.columns=cols.map(c=>({width:c.w}));
+    ws.mergeCells(1,1,1,nc);const t1=ws.getCell(1,1);t1.value=titulo;t1.font={bold:true,size:15,color:{argb:"FFFFFFFF"}};t1.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZ}};t1.alignment={vertical:"middle",indent:1};ws.getRow(1).height=30;
+    ws.mergeCells(2,1,2,nc);const t2=ws.getCell(2,1);t2.value=sub;t2.font={italic:true,size:9,color:{argb:"FF5C6B7A"}};t2.alignment={vertical:"middle",indent:1};ws.getRow(2).height=18;
+    let r=4;
+    if(o.grupos){o.grupos.forEach(([de,a,txt])=>{if(a>de)ws.mergeCells(r,de,r,a);const c=ws.getCell(r,de);c.value=txt;c.font={bold:true,size:10,color:{argb:AZ}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZ2}};c.alignment={horizontal:"center",vertical:"middle"};
+        for(let k=de;k<=a;k++){const x=ws.getCell(r,k);x.fill=c.fill;x.border={top:{style:"thin",color:{argb:AZ}},left:{style:"thin",color:{argb:"FFFFFFFF"}},right:{style:"thin",color:{argb:"FFFFFFFF"}}};}});ws.getRow(r).height=20;r++;}
+    const hr=r;const cab=ws.getRow(hr);cols.forEach((c,k)=>{const x=cab.getCell(k+1);x.value=c.t;x.font={bold:true,size:10,color:{argb:"FFFFFFFF"}};x.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZ}};
+      x.alignment={horizontal:"center",vertical:"middle",wrapText:true};x.border={left:{style:"thin",color:{argb:"FF4F7CA6"}},right:{style:"thin",color:{argb:"FF4F7CA6"}}};});cab.height=o.altoCab||34;
+    filas.forEach((f,i)=>{const row=ws.getRow(hr+1+i);f.v.forEach((v,k)=>{const x=row.getCell(k+1);x.value=v===""?null:v;const c=cols[k];
+        x.font=Object.assign({size:10,color:{argb:TXT}},c.b?{bold:true}:{},f.font||{});x.border=borde;
+        x.alignment={vertical:"middle",horizontal:c.al||(typeof v==="number"?"right":"left"),wrapText:!!c.wrap};if(c.f)x.numFmt=c.f;
+        const fondo=f.fondo||(i%2?ZEB:null);if(fondo)x.fill={type:"pattern",pattern:"solid",fgColor:{argb:fondo}};});
+      if(f.raya)row.eachCell({includeEmpty:true},x=>{x.border=Object.assign({},x.border,{top:{style:"medium",color:{argb:AZ}}});});});
+    ws.views=[{state:"frozen",xSplit:o.fijaCol||1,ySplit:hr,activeCell:"A"+(hr+1),showGridLines:false}];
+    if(filas.length&&!o.sinFiltro)ws.autoFilter={from:{row:hr,column:1},to:{row:hr+filas.length,column:nc}};
+    ws.pageSetup.printTitlesRow=hr+":"+hr;
+    return{ws,hr};};
+  const jorTxt=w=>w.jornada==="completa"?"Completa":w.jornada==="parcial"?"Parcial":"";
+  /* 1. Resumen por persona */
+  const FK=[["baja","Baja"],["vacaciones","Vacaciones"],["permiso","Permiso"],["formacion","Formación"],["compensa","Compensa bolsa"],["otro","Otra falta"]];
+  const colsR=[{t:"Persona",w:28,b:true},{t:"Jornada",w:10,al:"center"},{t:"Horas de contrato a la semana",w:10,f:N,al:"center"},{t:"Turno",w:20},
+    {t:"Horas previstas por su horario",w:11,f:H},{t:"Días trabajados",w:10,f:N},{t:"Horas trabajadas",w:11,f:H,b:true},{t:"De su jornada",w:10,f:H},{t:"Por sustitución",w:11,f:H},{t:"Otras de más (sobre su horario)",w:11,f:H},{t:"Fuera de presupuesto (ya dentro de las trabajadas)",w:13,f:H},
+    {t:"Entre semana",w:9,f:H},{t:"Sábado",w:9,f:H},{t:"Domingo y festivo",w:10,f:H},
+    {t:"Días cubriendo a otros",w:10,f:N},{t:"A quién cubrió",w:42,wrap:true},
+    ...FK.map(k=>({t:k[1],w:9,f:N})),
+    {t:"Al inicio del mes",w:10,f:HB},{t:"Variación",w:10,f:HB},{t:"Al cierre",w:10,f:HB,b:true},{t:"Trabajos hechos",w:10,f:N}];
+  const filasR=I.P.map(p=>{const T=p.T;return{v:[p.w.nombre,jorTxt(p.w),p.w.horas_contrato!=null&&p.w.horas_contrato!==""?+p.w.horas_contrato:"",[p.w.turno_semana,p.w.turno_finde].filter(Boolean).join(" y "),
+    r2(T.prev),T.dias,r2(T.h),r2(T.jor),r2(T.sj),r2(T.mas),r2(T.fu),r2(T.ew),r2(T.sa),r2(T.fes),T.cubD,Object.keys(T.cubA).map(k=>k+": "+T.cubA[k]+(T.cubA[k]===1?" día":" días")).join("\n"),
+    ...FK.map(k=>T.fal[k[0]]||0),p.B?r2(p.B.ini):"",p.B?r2(p.B.dl):"",p.B?r2(p.B.fin):"",T.tr]};});
+  const{ws:wsR,hr:hrR}=hoja("Resumen","Informe mensual de limpieza: horas y ausencias por persona",colsR,filasR,
+    {grupos:[[1,4,"Persona"],[5,11,"Horas del mes"],[12,14,"Extra pagadas"],[15,16,"Cubrió a otros"],[17,22,"Días de ausencia"],[23,25,"Bolsa de horas (jornada completa)"],[26,26,""]],altoCab:46});
+  /* fila de totales con fórmulas (si cambias un número, el total se recalcula) */
+  {const tr=hrR+filasR.length+1,row=wsR.getRow(tr),L=c=>wsR.getColumn(c).letter;row.getCell(1).value="Total";
+   [5,6,7,8,9,10,11,12,13,14,15,17,18,19,20,21,22,26].forEach(c=>{const s=filasR.reduce((t,f)=>t+(+f.v[c-1]||0),0);row.getCell(c).value={formula:"SUM("+L(c)+(hrR+1)+":"+L(c)+(tr-1)+")",result:r2(s)};});
+   for(let c=1;c<=colsR.length;c++){const x=row.getCell(c);x.font={bold:true,size:10,color:{argb:TXT}};x.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZ2}};x.numFmt=colsR[c-1].f||x.numFmt;
+     x.border={top:{style:"medium",color:{argb:AZ}},bottom:{style:"medium",color:{argb:AZ}}};x.alignment={vertical:"middle",horizontal:c===1?"left":"right"};}
+   row.height=20;
+   if(I.sinAct.length){const n=wsR.getCell(tr+2,1);n.value="Sin horario ni horas este mes (no salen en el informe): "+I.sinAct.join(", ")+".";n.font={italic:true,size:9,color:{argb:GRIS}};}}
+  /* 2. Ausencias y quién cubrió */
+  const colsA=[{t:"Quién faltó",w:26,b:true},{t:"Motivo",w:12},{t:"Desde",w:11,f:"dd/mm/yyyy",al:"center"},{t:"Hasta",w:11,f:"dd/mm/yyyy",al:"center"},{t:"Días naturales",w:9,f:N,al:"center"},{t:"Días laborables (según su horario)",w:11,f:N,al:"center"},
+    {t:"Nota",w:40,wrap:true},{t:"Le cubrió",w:22},{t:"Días que trabajó quien cubrió",w:11,f:N,al:"center"},{t:"Horas de quien cubrió",w:10,f:H},{t:"De ellas, de más por sustitución",w:12,f:H},{t:"Dónde se apuntó",w:20}];
+  const colorMot={Baja:"FFFBE3E1",Vacaciones:"FFE3F2E1",Permiso:NAR,"Formación":"FFEDE7F6"};
+  hoja("Ausencias y quién cubrió","Ausencias del mes y quién cubrió a cada persona",colsA,
+    I.A.map(a=>({v:[a.nombre,a.mot,fecha(a.de),fecha(a.ha),a.nat,a.lab,a.nota,a.cub||(a.de_d==="Faltas y sustituciones"?"Nadie":""),a.cub?a.dc:"",a.cub?r2(a.hc):"",a.cub?r2(a.sjc):"",a.de_d==="Horas del día"?"Horas del día":"Faltas y sustituciones"],fondo:colorMot[a.mot]||null})),{altoCab:46});
+  /* 3. Día a día. «Quién cubre»: una sola columna con la frase entera (con dos columnas «Le cubre» y «Cubre a» juntas,
+     al bajar por la hoja no se veía cuál era cuál) */
   const cobertura=r=>r.tipo==="falta"?(r.lecubre?"Le cubre "+r.lecubre:r.fs?"Nadie le cubre":""):r.cubre?"Cubre a "+r.cubre+" ("+motNom(r.d.su.mot).toLowerCase()+")":"";
-  const DD=[["Persona","Fecha","Día","Su horario","Lo que pasó","Horas trabajadas","De su jornada","Por sustitución","Extra pagadas","Otras de más","Fuera de presupuesto","Ausencia","Nota de la ausencia","Quién cubre","Trabajos hechos"]];
-  I.P.forEach(p=>p.L.forEach(r=>DD.push([p.w.nombre,r.f,DSEM_C[r.dow],r.esF?"Festivo":horTxt(r.hor),r.txt,r2(r.h),r2(r.jor),r2(r.sj),r2(r.em),r2(r.mas),r2(r.fu),
-    r.tipo==="falta"?(r.d.x&&r.d.x.falta?faltaNom(r.d.fa):motNom(r.fs.mot)):"",r.tipo==="falta"?r.nota:"",cobertura(r),r.tr])));
-  hoja(DD,"Día a día",[26,11,5,22,60,9,9,9,9,9,9,12,30,34,8],0);
-  hoja([["Cómo leer este informe"],[],
-    ["Días trabajados","Días con horas trabajadas (más de 0 h)."],
-    ["Horas trabajadas","Si no se apuntó nada ese día, las de su horario; si se apuntaron a mano en «Horas del día», esas."],
-    ["De su jornada","Las horas de su horario normal."],
-    ["Por sustitución","Al cubrir a quien falta con una jornada más larga que la suya: las horas de más. Justificadas por la ausencia."],
-    ["Extra pagadas","Horas que se pagan como extra (apuntadas a mano)."],
-    ["Otras de más","Horas por encima de su horario que no son ni sustitución ni extra pagada. En jornada completa van a la bolsa."],
-    ["Fuera de presupuesto","Horas que no paga el servicio. Ya están dentro de las horas trabajadas."],
-    ["Ausencias","Días naturales del mes; los laborables son los que tenía que trabajar según su horario."],
-    ["Bolsa de horas","Solo jornada completa. Por semanas de lunes a domingo: lo trabajado frente a sus horas de contrato. La baja, las vacaciones, los permisos, la formación y los festivos no restan; «otra falta» y «compensa horas» sí. Una semana cuenta en el mes de su domingo."]],
-    "Cómo leer",[22,110]);
-  return new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
+  const colsD=[{t:"Persona",w:24,b:true},{t:"Fecha",w:11,f:"dd/mm/yyyy",al:"center"},{t:"Día",w:6,al:"center"},{t:"Su horario",w:20},{t:"Lo que pasó",w:58,wrap:true},
+    {t:"Horas trabajadas",w:10,f:H,b:true},{t:"De su jornada",w:9,f:H},{t:"Por sustitución",w:10,f:H},{t:"Extra pagadas",w:9,f:H},{t:"Otras de más",w:9,f:H},{t:"Fuera de presupuesto",w:11,f:H},
+    {t:"Ausencia",w:12},{t:"Nota de la ausencia",w:30,wrap:true},{t:"Quién cubre",w:32,wrap:true},{t:"Trabajos hechos",w:9,f:N,al:"center"}];
+  const filasD=[];I.P.forEach(p=>p.L.forEach((r,i)=>filasD.push({v:[p.w.nombre,fecha(r.f),DSEM_C[r.dow],r.esF?"Festivo":horTxt(r.hor),r.txt,r2(r.h),r2(r.jor),r2(r.sj),r2(r.em),r2(r.mas),r2(r.fu),
+    r.tipo==="falta"?(r.d.x&&r.d.x.falta?faltaNom(r.d.fa):motNom(r.fs.mot)):"",r.tipo==="falta"?r.nota:"",cobertura(r),r.tr],
+    fondo:r.tipo==="falta"?NAR:r.tipo==="cubre"?CEL:null,font:r.tipo==="libra"?{color:{argb:GRIS}}:null,raya:i===0&&filasD.length>0})));
+  hoja("Día a día","Día a día de cada persona",colsD,filasD,{fijaCol:2});
+  /* 4. Cómo leer */
+  const ws4=wb.addWorksheet("Cómo leer",{properties:{defaultRowHeight:16}});ws4.columns=[{width:26},{width:100}];ws4.views=[{showGridLines:false}];
+  ws4.mergeCells(1,1,1,2);const c1=ws4.getCell(1,1);c1.value="Cómo leer este informe";c1.font={bold:true,size:15,color:{argb:"FFFFFFFF"}};c1.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZ}};c1.alignment={vertical:"middle",indent:1};ws4.getRow(1).height=30;
+  [["Días trabajados","Días con horas trabajadas (más de 0 h)."],
+   ["Horas trabajadas","Si no se apuntó nada ese día, cuentan las horas de su horario; si se apuntaron a mano en «Horas del día», cuentan esas. Horas trabajadas = de su jornada + por sustitución + extra pagadas + otras de más."],
+   ["De su jornada","Las horas de su horario normal."],
+   ["Por sustitución","Cuando cubre a alguien que falta y la jornada de esa persona es más larga que la suya: las horas de más que hace por cubrirle. Están justificadas por la ausencia."],
+   ["Extra pagadas","Horas que se pagan como extra (apuntadas a mano), separadas en entre semana, sábado y domingo o festivo."],
+   ["Otras de más","Horas por encima de su horario que no son ni sustitución ni extra pagada (un día que se quedó más, un festivo trabajado…). En jornada completa van a la bolsa."],
+   ["Fuera de presupuesto","Horas que no paga el servicio. Ya están dentro de las horas trabajadas: no se suman aparte."],
+   ["Ausencias","Baja, vacaciones, permiso, formación u otra falta. Días naturales del mes; los laborables son los que tenía que trabajar según su horario."],
+   ["Quién cubre","En «Día a día»: a quien falta, «Le cubre …» (o «Nadie le cubre»); a quien cubre, «Cubre a … (motivo)»."],
+   ["Colores en «Día a día»","Naranja: ausencia. Azul: cubre a otra persona. Gris: libra (no tenía que trabajar)."],
+   ["Bolsa de horas","Solo jornada completa. Por semanas de lunes a domingo: lo trabajado frente a sus horas de contrato; lo que sobra se guarda y lo que falta se resta (en rojo si es negativa). La baja, las vacaciones, los permisos, la formación y los festivos no restan; «otra falta» y «compensa bolsa» sí. Una semana cuenta en el mes de su domingo."]]
+   .forEach(([a,b],i)=>{const row=ws4.getRow(3+i);const x=row.getCell(1),y=row.getCell(2);x.value=a;y.value=b;
+     x.font={bold:true,size:10,color:{argb:AZ}};x.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZ2}};x.alignment={vertical:"top",indent:1,wrapText:true};
+     y.font={size:10,color:{argb:TXT}};y.alignment={vertical:"top",wrapText:true};x.border=borde;y.border=borde;row.height=Math.max(18,Math.ceil(b.length/105)*15);});
+  const buf=await wb.xlsx.writeBuffer();
+  return new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
 
 async function informeMes(mes,que){const msg=el("p",{class:"hint",style:"font-size:15px",text:"Leyendo las horas…"});const bar=el("div",{class:"bar"},el("i",{style:"width:3%"}));
   const cerrar=dlg("Preparando el informe del mes",el("div",null,[msg,bar]),[]);const pr=(t,p)=>{msg.textContent=t;bar.firstChild.style.width=Math.round(p)+"%";};

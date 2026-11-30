@@ -4,7 +4,7 @@
 // - Nuevo motivo «Formación».
 // - Informe del mes (PDF + Excel): resumen por persona, ausencias con su nota y quién cubrió, y el día a día.
 const { test, expect } = require('@playwright/test');
-const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 const fs = require('fs');
 const { abre, ADMIN } = require('./limp');
 const { R } = require('./mocks/limpieza');
@@ -38,41 +38,55 @@ test('Excel del informe mensual: ausencias con nota y quién cubrió, días trab
   const d = page.locator('.dlg', { hasText: 'Informe listo' });
   await d.getByRole('button', { name: 'informe-mensual-limpieza-2026-10.xlsx' }).click();
   await expect.poll(() => archivo(page, /informe-mensual.*xlsx/)).not.toBeNull();
-  const wb = XLSX.read(Buffer.from(await archivo(page, /informe-mensual.*xlsx/), 'base64'));
-  const hoja = n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 });
-  expect(wb.SheetNames).toEqual(['Resumen', 'Ausencias y quién cubrió', 'Día a día', 'Cómo leer']);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await archivo(page, /informe-mensual.*xlsx/), 'base64'));
+  expect(wb.worksheets.map(w => w.name)).toEqual(['Resumen', 'Ausencias y quién cubrió', 'Día a día', 'Cómo leer']);
+  /* cada hoja: título, subtítulo, (grupos) y la cabecera; devuelve las filas como objetos {cabecera: valor} */
+  const tabla = n => { const ws = wb.getWorksheet(n); let hr = 0, cab = null;
+    ws.eachRow((row, i) => { const v = row.values; if (!cab && ['Jornada', 'Motivo', 'Fecha'].includes(v[2])) { hr = i; cab = v; } });
+    const out = []; ws.eachRow((row, i) => { if (i <= hr) return; const o = {}; cab.forEach((k, c) => { let x = row.getCell(c).value;
+      if (x instanceof Date) x = x.toISOString().slice(0, 10); if (x && typeof x === 'object' && 'result' in x) x = x.result; o[k] = x == null ? '' : x; }); out.push(o); });
+    return { ws, hr, filas: out }; };
+  // formato: título en azul, cabecera fija y con filtro
+  const Rs = tabla('Resumen');
+  expect(Rs.ws.getCell(1, 1).value).toBe('Informe mensual de limpieza: horas y ausencias por persona');
+  expect(Rs.ws.getCell(Rs.hr, 1).fill.fgColor.argb).toBe('FF1F4E79');
+  expect(Rs.ws.views[0]).toMatchObject({ state: 'frozen', ySplit: Rs.hr });
+  expect(Rs.ws.autoFilter).toBeTruthy();
   // ausencias: la baja de Josefa con su nota y quién le cubrió; la formación de Abdoul sin nadie
-  const A = hoja('Ausencias y quién cubrió');
-  const baja = A.find(r => r[0] === 'Josefa Ruiz' && r[1] === 'Baja');
-  expect(baja.slice(0, 8)).toEqual(['Josefa Ruiz', 'Baja', '2026-10-20', '2026-10-23', 4, 4, 'Le duele la espalda', 'Ahmed El Hait']);
-  expect(baja[8]).toBe(4); // Ahmed trabajó 4 días cubriéndola
-  const form = A.find(r => r[0] === 'Abdoul kader Maiga');
-  expect(form.slice(0, 8)).toEqual(['Abdoul kader Maiga', 'Formación', '2026-10-14', '2026-10-14', 1, 1, 'Curso inventado de carretilla', 'Nadie']);
+  const A = tabla('Ausencias y quién cubrió').filas;
+  const baja = A.find(r => r['Quién faltó'] === 'Josefa Ruiz' && r.Motivo === 'Baja');
+  expect(baja).toMatchObject({ Desde: '2026-10-20', Hasta: '2026-10-23', 'Días naturales': 4, 'Días laborables (según su horario)': 4, Nota: 'Le duele la espalda', 'Le cubrió': 'Ahmed El Hait', 'Días que trabajó quien cubrió': 4 });
+  const form = A.find(r => r['Quién faltó'] === 'Abdoul kader Maiga');
+  expect(form).toMatchObject({ Motivo: 'Formación', Desde: '2026-10-14', Hasta: '2026-10-14', Nota: 'Curso inventado de carretilla', 'Le cubrió': 'Nadie' });
   // resumen: los días de baja no son días trabajados; Ahmed cubrió 4 días
-  const Rz = hoja('Resumen'); const cab = Rz[3]; const fila = n => { const r = Rz.find(x => x[0] === n); return k => r[cab.indexOf(k)]; };
-  const jo = fila('Josefa Ruiz'), ah = fila('Ahmed El Hait'), ab = fila('Abdoul kader Maiga');
-  expect(jo('Días de baja')).toBe(4);
-  expect(jo('Días trabajados')).toBe(22 - 4 - 1); // octubre: 22 laborables (lunes a viernes), menos la baja y el permiso
-  expect(jo('Días de permiso')).toBe(1);
-  expect(ah('Días cubriendo a otros')).toBe(4);
-  expect(ah('A quién cubrió')).toContain('Josefa Ruiz (baja): 4 días');
-  expect(ah('Otras de más (sobre su horario)')).toBe(2); // el 28/10 trabajó 10 h y su horario es de 8
-  expect(ah('Fuera de presupuesto (ya dentro de las trabajadas)')).toBe(2);
-  expect(ab('Días de formación')).toBe(1);
+  const per = n => Rs.filas.find(r => r.Persona === n);
+  const jo = per('Josefa Ruiz'), ah = per('Ahmed El Hait'), ab = per('Abdoul kader Maiga');
+  expect(jo.Baja).toBe(4);
+  expect(jo['Días trabajados']).toBe(22 - 4 - 1); // octubre: 22 laborables (lunes a viernes), menos la baja y el permiso
+  expect(jo.Permiso).toBe(1);
+  expect(ah['Días cubriendo a otros']).toBe(4);
+  expect(ah['A quién cubrió']).toContain('Josefa Ruiz (baja): 4 días');
+  expect(ah['Otras de más (sobre su horario)']).toBe(2); // el 28/10 trabajó 10 h y su horario es de 8
+  expect(ah['Fuera de presupuesto (ya dentro de las trabajadas)']).toBe(2);
+  expect(ab['Formación']).toBe(1);
+  const tot = per('Total'); expect(tot['Días trabajados']).toBe(Rs.filas.filter(r => r.Persona !== 'Total').reduce((s, r) => s + (+r['Días trabajados'] || 0), 0));
   // día a día
-  const DD = hoja('Día a día');
-  const dia = (n, f) => DD.find(r => r[0] === n && r[1] === f);
-  expect(dia('Josefa Ruiz', '2026-10-21')[4]).toBe('Baja: Le duele la espalda · le cubre Ahmed El Hait');
-  expect(dia('Josefa Ruiz', '2026-10-21')[5]).toBe(0);
-  expect(dia('Ahmed El Hait', '2026-10-21')[4]).toContain('Cubre a Josefa Ruiz (baja: Le duele la espalda)');
-  expect(dia('Ahmed El Hait', '2026-10-21')[14]).toBe(1); // el trabajo de Josefa que hizo Ahmed cuenta para él
+  const D = tabla('Día a día'); const DD = D.filas;
+  const dia = (n, f) => DD.find(r => r.Persona === n && r.Fecha === f);
+  expect(dia('Josefa Ruiz', '2026-10-21')['Lo que pasó']).toBe('Baja: Le duele la espalda · le cubre Ahmed El Hait');
+  expect(dia('Josefa Ruiz', '2026-10-21')['Horas trabajadas']).toBe(0);
+  expect(dia('Ahmed El Hait', '2026-10-21')['Lo que pasó']).toContain('Cubre a Josefa Ruiz (baja: Le duele la espalda)');
+  expect(dia('Ahmed El Hait', '2026-10-21')['Trabajos hechos']).toBe(1); // el trabajo de Josefa que hizo Ahmed cuenta para él
   // «Quién cubre»: una sola columna con la frase, para quien falta y para quien cubre
-  expect(DD[0][13]).toBe('Quién cubre');
-  expect(dia('Josefa Ruiz', '2026-10-21')[13]).toBe('Le cubre Ahmed El Hait');
-  expect(dia('Ahmed El Hait', '2026-10-21')[13]).toBe('Cubre a Josefa Ruiz (baja)');
-  expect(dia('Abdoul kader Maiga', '2026-10-14')[13]).toBe('Nadie le cubre');
-  expect(dia('Ahmed El Hait', '2026-10-28')[4]).toContain('motivo: Limpieza inventada de fosos');
-  expect(dia('Abdoul kader Maiga', '2026-10-14')[4]).toBe('Formación: Curso inventado de carretilla · nadie le cubre');
+  expect(dia('Josefa Ruiz', '2026-10-21')['Quién cubre']).toBe('Le cubre Ahmed El Hait');
+  expect(dia('Ahmed El Hait', '2026-10-21')['Quién cubre']).toBe('Cubre a Josefa Ruiz (baja)');
+  expect(dia('Abdoul kader Maiga', '2026-10-14')['Quién cubre']).toBe('Nadie le cubre');
+  expect(dia('Ahmed El Hait', '2026-10-28')['Lo que pasó']).toContain('motivo: Limpieza inventada de fosos');
+  expect(dia('Abdoul kader Maiga', '2026-10-14')['Lo que pasó']).toBe('Formación: Curso inventado de carretilla · nadie le cubre');
+  // colores: naranja la ausencia, azul cuando cubre
+  const fondo = (n, f) => { const k = DD.findIndex(r => r.Persona === n && r.Fecha === f); return D.ws.getCell(D.hr + 1 + k, 5).fill.fgColor.argb; };
+  expect(fondo('Josefa Ruiz', '2026-10-21')).toBe('FFFDECD6');
+  expect(fondo('Ahmed El Hait', '2026-10-21')).toBe('FFDDECFA');
   expect(err).toEqual([]);
 }));
 
