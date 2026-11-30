@@ -65,6 +65,7 @@ function leerRD(t,media){t=String(t||"").trim();if(!t)return null;
   return{fa:nums.length,k:nums};}
 function vRecuentoDiario(){
   const d=draft.rd=draft.rd||{};if(!d.R)d.R={};if(!d.C)d.C={};if(!d.K)d.K={};if(!d.M)d.M={};if(!d.PR)d.PR={};
+  if(d.cuPaso)return vCobrePaso(d);
   const {S}=bloques(),h=hoy();
   const navesL=NAVES.filter(n=>LINEAS.some(([a,m])=>a===n&&fifoLista(a,m,S).length));
   if(!navesL.includes(d.nave))d.nave=navesL.find(n=>!rdHoyN(n))||navesL[0]||NAVES[0];
@@ -237,12 +238,13 @@ function vRecuentoDiario(){
       lineas.forEach(([n,m])=>{const k=key(n,m);delete d.R[k];delete d.K[k];fifoLista(n,m,S).forEach(l=>{delete d.C[l.id];});});
       const falta=navesL.find(n=>n!==nave&&!rdHoyN(n));
       toast(nave+" guardada"+(todo.length?": "+todo.length+" apunte"+(todo.length===1?"":"s"):"")+(falta?". Ahora la "+falta:""));
+      const Rcu=relevosCobrePaso(nave,R);if(Rcu.length){d.cuPaso={nave,R:Rcu,sig:falta||null};render();try{document.querySelector("main").scrollTo(0,0);}catch(e){}return;}
       if(falta)d.nave=falta;render();if(!falta)setTimeout(()=>ventanaParteCompras(),60);}
     catch(err){toast("No se pudo guardar");b.disabled=false;}};
   const ult=rdDe(nave);
   const cobreRD=cardCobreRD(nave,R);
   const selN=navesL.length>1?el("div",{class:"seg",role:"group","aria-label":"Nave"},navesL.map(n=>el("button",{type:"button","aria-pressed":String(n===nave),text:n+(rdHoyN(n)?" ✓":""),onclick:()=>{d.nave=n;render();}}))):null;
-  const out=[selN,el("div",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Desde el último recuento · "+nave}),el("span",{class:"sub",style:"margin-left:auto",text:ult?"último: "+dmy(ult.f)+" "+(ult.hora||ult.u.toLowerCase()):"primera vez"})]),
+  const out=[avisoCobrePend(),selN,el("div",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Desde el último recuento · "+nave}),el("span",{class:"sub",style:"margin-left:auto",text:ult?"último: "+dmy(ult.f)+" "+(ult.hora||ult.u.toLowerCase()):"primera vez"})]),
     el("div",{class:"bd"},[el("p",{class:"hint",style:"margin:0",text:"En cada relevo escribe el total de fardos de la hoja (lo ya apuntado se resta solo) o los kilos de cada fardo separados por comas: «700,769,682». Luego cuenta los fardos de cada colada en nave. Si has subido algo del externo, apunta antes el traslado."})])]),cardPendientes(nave)]
     .concat(resumen.length>1?[el("div",{class:"rd-resumen"},resumen)]:[],lineas.length?cards:[el("div",{class:"empty",text:"No hay coladas en nave."})],[cobreRD],[el("div",{class:"rd-bar"},[barTxt,el("button",{type:"button",class:"btn sec",text:"Ver parte",onclick:()=>ventanaParteCompras()}),goBtn])]);
   refresca();
@@ -262,6 +264,60 @@ function cardCobreRD(nave,R){const RA=relevoAhora(),G=todosMovs().filter(r=>r.t=
         el("b",{class:"num",text:x.kg?kg3(x.kg)+" kg"+(x.n?" · "+x.n+" carga"+(x.n===1?"":"s"):""):(x.enCurso?"—":"sin apuntar")})]))
       .concat(faltan?[el("p",{style:"margin:4px 0 0;font-size:13px;color:var(--mut)",text:"Normalmente se echa cobre en cada relevo: si en la hoja hay cargas de "+(faltan===1?"ese relevo":"esos relevos")+", pásalas ahora."})]:[],
         [el("button",{type:"button",class:"btn sec",style:"justify-self:start;margin-top:4px",text:"Pasar la hoja del cobre",onclick:()=>irPanel("consumo","cobre")})]))]);}
+/* ---------- ficha del cobre al terminar el recuento de cada nave (30/11) ----------
+   Al guardar el recuento de una nave se abre la ficha del cobre de esa nave: los relevos terminados desde el
+   recuento anterior en los que se echa cobre (la misma regla que «Falta por apuntar»: por las máquinas con cobre de
+   la nave o, si no están puestas, las naves que ya han tenido granalla), cada uno con lo apuntado o «sin apuntar».
+   Se pasan las cargas de la hoja ahí mismo, o se marca «No hubo consumo» (la misma marca de «Falta por apuntar»).
+   «Seguir» pasa a la otra nave (o al parte para compras). «Ahora no» lo deja para luego y lo recuerda:
+   a las 2 horas y, si se pospone, cada hora (cfg.cobrePend, para que valga en cualquier dispositivo). */
+function naveUsaCobre(n,f,u){const f0=primerEvMaq();if(f0&&f>=f0)return cuentaMaq(estadoMaq(f,u),n).c>0;
+  const G=todosMovs().filter(r=>r.t==="G"&&!r.aj&&!r.h&&r.kg<0&&r.u&&r.f);if(!G.length)return false;
+  return f>=G.map(r=>r.f).sort()[0]&&G.some(r=>r.nv===n);}
+function relevosCobrePaso(nave,R){const RA=relevoAhora();
+  return R.filter(r=>!(r.f===RA.f&&r.u===RA.u)&&(r.f<RA.f||TURNOS.indexOf(r.u)<TURNOS.indexOf(RA.u))&&naveUsaCobre(nave,r.f,r.u)).map(r=>({f:r.f,u:r.u}));}
+const paroCuK=(nave,r)=>r.f+"|G|"+nave+"|"+r.u;
+/* estado del cobre de un relevo en una nave: kilos apuntados, «no hubo consumo» o pendiente */
+function estCobre(nave,r){const P=new Set(cfg.paros||[]);const L=todosMovs().filter(x=>x.t==="G"&&!x.aj&&!x.h&&x.nv===nave&&x.f===r.f&&x.u===r.u&&x.kg<0);
+  const kg=L.reduce((s,x)=>s-x.kg,0);return{kg,n:L.filter(x=>x.cg).length,paro:P.has(paroCuK(nave,r))||P.has(r.f+"|"+nave+"|"+r.u),hecho:kg>0||P.has(paroCuK(nave,r))||P.has(r.f+"|"+nave+"|"+r.u)};}
+async function marcaSinCobre(nave,rs,si){const k=rs.map(r=>paroCuK(nave,r));
+  cfg.paros=si?[...new Set((cfg.paros||[]).concat(k))]:(cfg.paros||[]).filter(x=>!k.includes(x));
+  try{await saveCfg();toast(si?(rs.length===1?"Marcado: no hubo consumo de cobre":rs.length+" relevos marcados sin cobre"):"Marca quitada");}catch(e){toast("No se pudo guardar");}render();}
+function vCobrePaso(d){const {nave,R,sig,aviso}=d.cuPaso;const E=R.map(r=>({r,e:estCobre(nave,r)})),pend=E.filter(x=>!x.e.hecho),tot=E.reduce((s,x)=>s+x.e.kg,0);
+  const fin=()=>{d.cuPaso=null;if(sig)d.nave=sig;render();try{document.querySelector("main").scrollTo(0,0);}catch(e){}if(!sig&&!aviso)setTimeout(()=>ventanaParteCompras(),60);};
+  const ahoraNo=async()=>{const P=Object.assign({},cfg.cobrePend||{});P[nave]={ts:Date.now(),av:Date.now()+2*3600e3,R:pend.map(x=>x.r)};cfg.cobrePend=P;
+    try{await saveCfg();toast("Te lo recuerdo dentro de 2 horas");}catch(e){toast("No se pudo guardar el recordatorio");}fin();};
+  const lista=el("div",{style:"display:grid;gap:6px"},E.map(({r,e})=>el("div",{class:"cb-linea",style:e.hecho?"":"border-color:var(--warn)"},[
+    el("span",{style:"flex:1;min-width:0"},[el("b",{text:relTxt(r)}),el("small",{style:"display:block;color:"+(e.hecho?"var(--mut)":"var(--warn)"),
+      text:e.kg>0?kg3(e.kg)+" kg"+(e.n?" · "+e.n+" carga"+(e.n===1?"":"s")+" de la hoja":""):e.paro?"No hubo consumo":"Sin apuntar"})]),
+    e.kg>0?el("b",{class:"num",text:"✓"}):e.paro?el("button",{type:"button",class:"btn sec",style:"font-size:13px;padding:4px 9px",text:"Deshacer",onclick:()=>marcaSinCobre(nave,[r],false)}):
+      el("button",{type:"button",class:"btn sec",style:"font-size:13px;padding:4px 9px",text:"No hubo consumo",onclick:()=>marcaSinCobre(nave,[r],true)})])));
+  const sigTxt=sig?"Seguir con la "+sig:aviso?"Hecho":"Seguir: parte para compras";
+  const cab=el("div",{class:"card",id:"cu-paso"},[el("div",{class:"hd"},[el("span",{class:"tagm",style:"background:var(--cobre)"}),el("h2",{text:"Cobre · "+nave}),
+      el("span",{class:"pill "+(pend.length?"warn":"ok"),style:"margin-left:auto",text:pend.length?pend.length+" sin apuntar":"Todo apuntado"})]),
+    el("div",{class:"bd",style:"display:grid;gap:10px"},[
+      el("p",{style:"margin:0;color:var(--mut);font-size:14px",text:pend.length?"Recuento de "+nave+" guardado. Ahora el cobre de estos relevos: pasa las cargas de la hoja aquí debajo o marca «No hubo consumo».":"Recuento de "+nave+" guardado. El cobre de estos relevos ya está apuntado ("+kg3(tot)+" kg)."}),
+      lista,
+      pend.length>1?el("button",{type:"button",class:"btn sec",style:"justify-self:start",text:"Ninguno tuvo cobre",onclick:()=>marcaSinCobre(nave,pend.map(x=>x.r),true)}):null,
+      el("div",{class:"row"},[el("button",{type:"button",id:"cu-seguir",class:"btn",text:sigTxt,disabled:pend.length?"disabled":null,title:pend.length?"Falta apuntar el cobre o marcar «No hubo consumo»":"",onclick:fin}),
+        pend.length?el("button",{type:"button",id:"cu-ahora-no",class:"btn sec",text:"Ahora no (te lo recuerdo)",onclick:ahoraNo}):null])])]);
+  return pend.length?[cab,vHojaCobre()[0]]:[cab];}
+/* recordatorio del cobre dejado para luego: aviso arriba en el recuento y, pasada la hora, una ventana */
+function cobrePendiente(){const P=cfg.cobrePend||{},out=[];let cambia=false;
+  Object.keys(P).forEach(n=>{const x=P[n],quedan=(x.R||[]).filter(r=>!estCobre(n,r).hecho);if(!quedan.length){delete P[n];cambia=true;return;}out.push({nave:n,x,quedan});});
+  if(cambia){cfg.cobrePend=P;saveCfg().catch(()=>{});}return out;}
+const irCobrePend=p=>{const d=draft.rd=draft.rd||{};d.cuPaso={nave:p.nave,R:p.quedan,sig:null,aviso:true};tab="consumo";try{localStorage.setItem("colada.tab","consumo");}catch(e){}PANV.consumo="rdiario";render();try{document.querySelector("main").scrollTo(0,0);}catch(e){}};
+function avisoCobrePend(){const L=cobrePendiente();if(!L.length)return null;
+  return el("div",{class:"banner w",style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[el("span",{style:"flex:1;min-width:200px",text:"Cobre dejado para luego: "+L.map(p=>p.nave+" ("+p.quedan.length+" relevo"+(p.quedan.length===1?"":"s")+")").join(" · ")}),
+    ...L.map(p=>el("button",{type:"button",class:"btn sec",style:"font-size:13px;padding:5px 10px",text:"Apuntar "+p.nave,onclick:()=>irCobrePend(p)}))]);}
+let _cuAvisando=false;
+async function recuerdaCobre(){if(_cuAvisando||!ready||document.hidden)return;let L=[];try{L=cobrePendiente().filter(p=>Date.now()>=(p.x.av||0));}catch(e){return;}if(!L.length)return;
+  if(document.querySelector(".dlg-ov,.ficha-ov,.rc-ov"))return;
+  _cuAvisando=true;const p=L[0];
+  try{const si=await confirmar("Dejaste para luego el cobre de "+p.nave+" ("+p.quedan.map(relTxt).join(", ")+").\n\nPásalo ahora o marca «No hubo consumo» en los relevos en que no se echó.",{titulo:"Falta el cobre de "+p.nave,ok:"Apuntar ahora",cancel:"Dentro de 1 hora"});
+    if(si)irCobrePend(p);else{const P=Object.assign({},cfg.cobrePend||{});if(P[p.nave]){P[p.nave]=Object.assign({},P[p.nave],{av:Date.now()+3600e3});cfg.cobrePend=P;try{await saveCfg();}catch(e){}}}}
+  finally{_cuAvisando=false;}}
+setInterval(recuerdaCobre,5*60e3);document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(recuerdaCobre,1500);});setTimeout(recuerdaCobre,8000);
 /* ---------- parte para compras ---------- */
 function diaAnterior(f){let x=fMas(f,-1),k=0;while(relevosDia(x)===0&&k<10){x=fMas(x,-1);k++;}return x;}
 function textoParteCompras(){const {S}=bloques(),h=hoy(),fa=diaAnterior(h),ms=todosMovs();

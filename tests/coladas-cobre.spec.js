@@ -125,3 +125,59 @@ test('recuento diario: el cobre de cada relevo, aviso si falta, y el parte con d
   expect(parte).toContain('Por relevo: mañana 3,370 kg · tarde 4,550 kg');
   expect(err).toEqual([]);
 });
+
+/* para los dos siguientes: una carga de cobre el viernes por la mañana (así la Nave 1 «usa cobre») y el recuento de la Nave 1 */
+async function cargaYRecuento(page) {
+  await abrirHoja(page);
+  for (const [k, v] of [['op', '174'], ['f', '30'], ['h', '11'], ['mq', '22'], ['cu', '3,370']]) await page.locator('#cb-' + k + '-0').fill(v);
+  await page.locator('#cb-go').click(); await page.locator('.dlg').getByRole('button', { name: 'Guardar' }).click(); await page.waitForTimeout(500);
+  await page.getByRole('button', { name: '← Panel' }).first().click(); await page.waitForTimeout(300);
+  await page.locator('.stk-t', { hasText: 'Recuento diario' }).first().click(); await page.waitForTimeout(400);
+  await page.locator('[id="rdc-l3"]').fill('8');
+  await page.locator('#rd-go').click(); await page.waitForTimeout(300);
+  await page.locator('.dlg button', { hasText: 'Guardar' }).click(); await page.waitForTimeout(700);
+}
+
+test('al guardar el recuento de una nave sale su ficha del cobre: «No hubo consumo» y Seguir', async ({ page }) => {
+  const err = await vigila(page);
+  await cargaYRecuento(page);
+  // no sale todavía el parte: primero el cobre de la Nave 1
+  await expect(page.locator('.dlg textarea')).toHaveCount(0);
+  const paso = page.locator('#cu-paso');
+  await expect(paso).toContainText('Cobre · Nave 1'); await expect(paso).toContainText('1 sin apuntar');
+  await expect(paso).toContainText('3,370 kg · 1 carga de la hoja');
+  await expect(page.locator('#cu-seguir')).toBeDisabled();
+  await expect(page.locator('.card', { hasText: 'Pasar la hoja del cobre' })).toHaveCount(1); // la hoja, ahí mismo
+  await paso.getByRole('button', { name: 'No hubo consumo' }).click(); await page.waitForTimeout(300);
+  await expect(paso).toContainText('Todo apuntado');
+  expect(await page.evaluate(() => window.__D.cfg.app.paros)).toContain('2026-10-30|G|Nave 1|Tarde');
+  await page.locator('#cu-seguir').click(); await page.waitForTimeout(400);
+  await expect(page.locator('.dlg textarea')).toHaveValue(/PARTE DE ALUMINIO[\s\S]*GRANALLA DE COBRE/);
+  expect(err).toEqual([]);
+});
+
+test('«Ahora no»: deja el cobre para luego y lo recuerda a las 2 horas', async ({ page }) => {
+  const err = await vigila(page);
+  await cargaYRecuento(page);
+  await page.locator('#cu-ahora-no').click(); await page.waitForTimeout(400);
+  const P = await page.evaluate(() => window.__D.cfg.app.cobrePend);
+  expect(Object.keys(P)).toEqual(['Nave 1']); expect(P['Nave 1'].R).toEqual([{ f: '2026-10-30', u: 'Tarde' }]);
+  // sigue al parte como antes; al cerrarlo, en el recuento sale el aviso
+  await page.locator('.dlg').getByRole('button', { name: 'Cerrar' }).click(); await page.waitForTimeout(300);
+  await expect(page.locator('.banner', { hasText: 'Cobre dejado para luego' })).toContainText('Nave 1 (1 relevo)');
+  // dos horas después: al volver a la app, la ventana del recordatorio
+  await page.clock.setFixedTime(new Date(2026, 9, 31, 14, 10));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForTimeout(2000);
+  const dlg = page.locator('.dlg', { hasText: 'Falta el cobre de Nave 1' });
+  await expect(dlg).toContainText('vie 30/10 tarde');
+  await dlg.getByRole('button', { name: 'Apuntar ahora' }).click(); await page.waitForTimeout(400);
+  await expect(page.locator('#cu-paso')).toContainText('Cobre · Nave 1');
+  await page.locator('#cu-paso').getByRole('button', { name: 'No hubo consumo' }).click(); await page.waitForTimeout(400);
+  // hecho: «Hecho» (desde el recordatorio no vuelve a abrir el parte) y el recordatorio desaparece solo
+  await expect(page.locator('#cu-seguir')).toHaveText('Hecho');
+  await page.locator('#cu-seguir').click(); await page.waitForTimeout(400);
+  await expect(page.locator('.dlg textarea')).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(window.__D.cfg.app.cobrePend || {}))).toEqual([]);
+  await expect(page.locator('.banner', { hasText: 'Cobre dejado para luego' })).toHaveCount(0);
+  expect(err).toEqual([]);
+});
