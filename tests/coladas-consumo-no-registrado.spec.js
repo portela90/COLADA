@@ -59,7 +59,7 @@ test('Excel del cierre: si el mes ya pasó, hoja «Coladas hoy» con lo de fin d
   const dl = await page.evaluate(() => window.__dl);
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(dl.b64, 'base64'));
   const ws = wb.getWorksheet('Coladas hoy'); expect(ws).toBeTruthy();
-  expect(String(ws.getCell(1, 1).value)).toContain('Inventario de coladas hoy, 01/12/2026 a las 08:30');
+  expect(String(ws.getCell(1, 1).value)).toMatch(/^Inventario de coladas hoy, 01\/12\/2026 a las \d\d:30$/); // la hora depende de la zona horaria del navegador
   let fila = null; ws.eachRow(r => { if (r.getCell(1).value === 'C25003') fila = r; });
   const fin = fila.getCell(6).value, cambio = fila.getCell(8).value, hoyF = fila.getCell(10).value;
   expect(cambio).toBe(-3); expect(hoyF).toBe(fin - 3);
