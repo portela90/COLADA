@@ -89,6 +89,52 @@ function dlgBP(m,ents,o){const {lineasBP,bpPlan,faExt}=o;
     el("label",{text:"Fardos"},[el("input",{id:"bp-fa",class:"num",type:"text",inputmode:"numeric",value:f.fa,oninput:e=>{f.fa=e.target.value;}})]),
     err,el("div",{class:"dlg-b"},[el("button",{type:"button",class:"btn sec",text:"Cancelar",onclick:cerrar}),el("button",{type:"button",class:"btn",id:"bp-ok",text:"Añadir",onclick:guardar})])]));
   document.body.appendChild(ov);}
+/* 1/12/2026 «Idea de reparto»: dónde pondría la app los camiones contratados que aún no tienen día. Es solo una idea para
+   compararla con la hoja del jefe de compras: sale punteada en el calendario, no se guarda y no cuenta en el stock.
+   Criterio: se reparten TODOS los contratados sin día, de forma que el stock de las naves quede lo más alto e igualado posible:
+   - Se prueba un «nivel» por encima del mínimo de cada nave y se recorre el mes día a día: cuando una nave va a bajar de
+     ese nivel, se le pone un camión el último día de descarga posible (si hay dos naves, primero la que esté más baja).
+   - Se busca el nivel más alto con el que llegan los camiones contratados hasta fin de mes: así se gastan todos y quedan
+     repartidos según lo que gasta cada nave.
+   Reglas de descarga: de lunes a jueves laborables, como mucho 2 de AlSi9 y 1 de AlSi12 al día (contando los de verdad),
+   y cada proveedor solo en las naves donde puede descargar (primero se usan los que solo pueden en una nave). */
+let verIdea=false;try{verIdea=localStorage.getItem("colada.ideaReparto")==="1";}catch(e){}
+function ideaReparto(m,ents,cams,cons,SIp){const h=hoy(),dias=diasMes(m).filter(d=>d>=h),validos=dias.filter(d=>d>h&&diaDescarga(d));
+  if(!validos.length)return[];
+  const minimo=k=>((cfg.minimos||{})[k]||{}).fardosNave||0,gasto=(k,d)=>(cons[k]||0)*relevosDia(d)/3,ideas=[],uso={};
+  ents.forEach(x=>{if(x.k&&!x.rec){const mt=x.k.split("|")[1];uso[x.f+mt]=(uso[x.f+mt]||0)+1;}});
+  /* lo que queda sin día, por aleación y proveedor */
+  const quedan={};cams.forEach(c=>{const col=ents.filter(x=>x.o!=="B"&&x.p===c.p&&x.k&&x.k.split("|")[1]===c.m).length,n=(c.n||0)-col;
+    if(n>0){(quedan[c.m]=quedan[c.m]||{});quedan[c.m][c.p]=(quedan[c.m][c.p]||0)+n;}});
+  /* camiones de verdad que llegan a cada nave, por día (igual que el calendario) */
+  const real={};ents.forEach(x=>{if(x.k&&!x.rec&&x.f>=h)real[x.f+x.k]=(real[x.f+x.k]||0)+x.fa;});
+  Object.keys(quedan).forEach(mt=>{let L=LINEAS.filter(([,mm])=>mm===mt).map(([n,mm])=>key(n,mm));
+    const conGasto=L.filter(k=>(cons[k]||0)>0);if(conGasto.length)L=conGasto;
+    const naves=p=>L.filter(k=>permiteNave(p,k)).length,cap=MAXDIA[mt]||1;
+    /* recorre el mes con un nivel: devuelve los camiones puestos y si han llegado hasta fin de mes */
+    const prueba=nivel=>{const q=Object.assign({},quedan[mt]),u=Object.assign({},uso),s={},tarde={},out=[];let ok=true;
+      const libre=x=>(u[x+mt]||0)<cap;L.forEach(k=>s[k]=SIp.ini[k]||0);
+      dias.forEach(d=>{const s2={},espera={};
+        L.forEach(k=>{s2[k]=s[k]+(real[d+k]||0)+(tarde[d+k]||0)-gasto(k,d);});
+        /* antes del primer día de descarga no se puede hacer nada: eso no cuenta */
+        if(d>=validos[0])for(;;){
+          const k=L.filter(k=>!espera[k]&&s2[k]<minimo(k)+nivel).sort((a,b)=>(s2[a]-minimo(a))-(s2[b]-minimo(b)))[0];if(!k)break;
+          const p=Object.keys(q).filter(p=>q[p]>0&&permiteNave(p,k)).sort((a,b)=>naves(a)-naves(b)||q[b]-q[a])[0];
+          if(!p){ok=false;espera[k]=1;continue;}
+          const dd=validos.filter(x=>x<=d&&libre(x)).pop()||validos.find(x=>x>d&&libre(x));if(!dd){ok=false;espera[k]=1;continue;}
+          const fa=Math.round(mediaCamion(mt,p).fa);q[p]--;u[dd+mt]=(u[dd+mt]||0)+1;out.push({f:dd,k,p,fa,o:"C"});
+          if(dd<=d)s2[k]+=fa;else{tarde[dd+k]=(tarde[dd+k]||0)+fa;espera[k]=1;}}
+        L.forEach(k=>s[k]=s2[k]);});
+      return{ok,out,q,s,u};};
+    /* el nivel más alto con el que los camiones llegan hasta fin de mes */
+    let lo=-5000,hi=5000;for(let it=0;it<40;it++){const md=(lo+hi)/2;if(prueba(md).ok)lo=md;else hi=md;}
+    const R=prueba(lo);
+    /* los que sobran (con un nivel un poco más alto ya faltarían): en el último día libre, en la nave que acaba más baja */
+    Object.keys(R.q).forEach(p=>{while(R.q[p]>0){const k=L.filter(k=>permiteNave(p,k)).sort((a,b)=>(R.s[a]-minimo(a))-(R.s[b]-minimo(b)))[0];
+      const dd=k&&validos.filter(x=>(R.u[x+mt]||0)<cap).pop();if(!dd)break;
+      const fa=Math.round(mediaCamion(mt,p).fa);R.out.push({f:dd,k,p,fa,o:"C"});R.u[dd+mt]=(R.u[dd+mt]||0)+1;R.s[k]+=fa;R.q[p]--;}});
+    R.out.forEach(x=>ideas.push(x));});
+  return ideas;}
 function calCamionesCard(o){const {m,ents,cons,SIp,B,cams,urgencia,MC}=o,h=hoy();
   /* todos los proveedores de aluminio, para poder copiar la hoja del jefe de compras con el pincel */
   const provs=[...new Set(cams.map(c=>c.p).concat(ents.map(x=>x.p),cfg.proveedores||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
@@ -99,6 +145,8 @@ function calCamionesCard(o){const {m,ents,cons,SIp,B,cams,urgencia,MC}=o,h=hoy()
   const ini={};lin.forEach(k=>{let f=SIp.ini[k]||0;ini[k]={};dias.forEach(d=>{if(d<h)return;ini[k][d]=Math.round(f);
     const ent=ents.filter(x=>x.f===d&&x.k===k&&!x.rec).reduce((a,x)=>a+x.fa,0);f=f+ent-(cons[k]||0)*relevosDia(d)/3;});});
   const mins=k=>((cfg.minimos||{})[k]||{}).fardosNave||0;
+  const ideas=verIdea?ideaReparto(m,ents,cams,cons,SIp):[];
+  const sinDia=cams.reduce((a,c)=>a+Math.max(0,(c.n||0)-ents.filter(x=>x.o!=="B"&&x.p===c.p&&x.k&&x.k.split("|")[1]===c.m).length),0);
   let arrastra=null;
   const chip=(x,i)=>{const esB=x.o==="B",c=esB?"var(--warn)":colProv(x.p,provs);
     const mal=!esB&&!x.rec&&x.p&&!permiteNave(x.p,x.k);
@@ -116,6 +164,10 @@ function calCamionesCard(o){const {m,ents,cons,SIp,B,cams,urgencia,MC}=o,h=hoy()
     const filas=lin.map(k=>{const [n,mm]=k.split("|"),v=ini[k][d],mn=mins(k);
       const est=v==null?"":v<0?" neg":mn&&v<mn?" bajo":"";
       const chips=ents.map((x,i)=>[x,i]).filter(([x])=>x.f===d&&x.k===k).map(([x,i])=>chip(x,i));
+      ideas.filter(x=>x.f===d&&x.k===k).forEach(x=>chips.push(el("button",{type:"button",class:"cc-chip idea",style:"--cc:"+colProv(x.p,provs),
+        "aria-label":"Idea de la app: camión de "+x.p+" el "+dmy(d)+" en "+etiqLinea(k),title:"Idea de la app: camión de "+x.p+" · "+fmt(x.fa)+" f. No cuenta. Tócalo para ponerlo de verdad.",
+        onclick:async e=>{e.stopPropagation();try{await guardarEntradas(m,ents.concat([{f:x.f,k:x.k,fa:x.fa,o:"C",p:x.p}]).sort((a,b)=>(a.f||"").localeCompare(b.f||"")));
+          toast("Puesto de verdad: "+x.p+" · "+diaSem(d)+" "+dmy(d)+" · "+etiqLinea(k));render();}catch(er){toast("No se pudo guardar");}}},[document.createTextNode("+"+fmt(x.fa))])));
       return el("div",{class:"cc-l",style:"--lc:"+MAT[mm].col,"data-k":k,ondragover:e=>{e.preventDefault();e.currentTarget.classList.add("over");},ondragleave:e=>e.currentTarget.classList.remove("over"),ondrop:soltar(d,k),
         onclick:async()=>{if(pas){toast("Ese día ya ha pasado");return;}
           /* con un proveedor elegido arriba: el camión se añade directamente con ese proveedor (copiar la hoja de un toque) */
@@ -139,7 +191,13 @@ function calCamionesCard(o){const {m,ents,cons,SIp,B,cams,urgencia,MC}=o,h=hoy()
       el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},[
         el("button",{type:"button",class:"btn",text:"Completar plan automáticamente",onclick:()=>verPropuesta(m,cons,B,false)}),
         el("button",{type:"button",class:"btn sec",text:"Rehacer desde mañana",onclick:()=>verPropuesta(m,cons,B,true)}),
-        el("button",{type:"button",class:"btn sec",text:"Traer del externo (B)",onclick:()=>dlgBP(m,ents,o)})]),
+        el("button",{type:"button",class:"btn sec",text:"Traer del externo (B)",onclick:()=>dlgBP(m,ents,o)}),
+        el("button",{type:"button",class:"btn sec","aria-pressed":String(verIdea),text:verIdea?"Ocultar idea de reparto":"Ver idea de reparto",
+          onclick:()=>{verIdea=!verIdea;try{localStorage.setItem("colada.ideaReparto",verIdea?"1":"0");}catch(e){}render();}})]),
+      verIdea?el("div",{class:"banner w"},[el("span",{text:!sinDia?"No quedan camiones contratados sin día para repartir.":
+        ideas.length?"Idea de la app (recuadros punteados): "+ideas.length+" de "+sinDia+" camiones contratados sin día, repartidos según lo que gasta cada nave para que el stock quede lo más igualado posible. No se guardan ni cuentan en el stock. Toca uno para ponerlo de verdad.":
+        "No hay días de descarga libres este mes para repartir los "+sinDia+" camiones sin día."}),
+        ideas.length<sinDia&&ideas.length?el("div",{class:"sub",text:"No caben "+(sinDia-ideas.length)+": no quedan días de descarga libres o el proveedor no puede descargar en esa nave."}):null]):null,
       (urgencia&&urgencia.length)?el("div",{class:"banner "+(urgencia[0].dias<=5?"b":"w"),text:"La que antes se queda corta es "+etiqLinea(urgencia[0].k)+": "+urgencia[0].dias+" día"+(urgencia[0].dias===1?"":"s")+" de material en fábrica"+(urgencia[1]?", seguida de "+etiqLinea(urgencia[1].k)+" ("+urgencia[1].dias+")":"")+"."+(porDecidir.length?" Ahí conviene meter los camiones sin nave.":"")}):null,
       porDecidir.length?el("div",{class:"cc-provs",style:"align-items:center"},[el("b",{style:"font-size:14px",text:"Sin nave decidida:"})].concat(porDecidir.map(i=>{const x=ents[i];
         return el("button",{type:"button",class:"cc-prov",style:"--cc:"+colProv(x.p,provs),title:"Toca para decidir la nave",onclick:()=>dlgCamion(m,ents,i,provs)},[el("span",{class:"cc-dot"}),el("b",{text:diaSem(x.f)+" "+dmy(x.f)}),el("span",{class:"num",text:(x.p?x.p+" · ":"")+fmt(x.fa)+" f"})]);}))):null,

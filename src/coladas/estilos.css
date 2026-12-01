@@ -382,6 +382,7 @@ input[type=file]{font-size:15px;padding:9px 10px}
 .cc-chip.b{color:var(--ink);background:var(--warn-bg);outline:1px solid var(--warn)}
 .cc-chip.rec{background:var(--surf2);color:var(--mut);outline:1px solid var(--line);cursor:default}
 .cc-chip small{font-size:10px}
+.cc-chip.idea{background:transparent;color:var(--cc);border:1.5px dashed var(--cc);padding:1px 5px;cursor:pointer;box-shadow:none}
 @media (max-width:640px){.cc{grid-template-columns:repeat(5,minmax(0,1fr));min-width:0}.cc .finde{display:none}.cc-n{min-width:16px}.cc-d{padding:3px}}
 button.cc-prov{appearance:none;font:inherit;font-size:13.5px;color:inherit;cursor:pointer}
 button.cc-prov:hover{border-color:var(--cc)}

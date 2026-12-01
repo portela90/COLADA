@@ -947,6 +947,44 @@ test('Una sola pantalla de camiones: contratados, sin día, nave por decidir y t
   expect(err).toEqual([]);
 });
 
+test('Idea de reparto: los contratados sin día salen punteados (lunes a jueves, máx. 2 de AlSi9 al día, su nave) y no se guardan hasta tocarlos', async ({ page }) => {
+  const err = await vigila(page);
+  await page.clock.setFixedTime(new Date('2026-11-05T10:00:00+01:00'));
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(async () => { const app = Object.assign({}, __D.cfg.app); app.proveedores = ['Bepesa', 'GRUPAL ART'];
+    app.plan = { '2026-11': { camiones: [{ p: 'Bepesa', m: 'L-2630', n: 5 }, { p: 'GRUPAL ART', m: 'L-2630', n: 2 }], consumo: { 'Nave 1|L-2630': 6, 'Nave 2|L-2630': 4 },
+      entradas: [{ f: '2026-11-09', k: 'Nave 1|L-2630', fa: 37, o: 'C', p: 'Bepesa' }] } };
+    await db.doc('cfg/app').set(app); }); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Plan').click()); await page.waitForTimeout(300);
+  await page.locator('.stk-t', { hasText: 'Calendario de camiones' }).first().click(); await page.waitForTimeout(400);
+  const card = page.locator('.card', { hasText: 'Calendario de camiones' });
+  await expect(card.locator('.cc-chip.idea')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Ver idea de reparto' }).click(); await page.waitForTimeout(300);
+  await expect(card).toContainText('6 de 6 camiones contratados sin día');
+  const ideas = await card.locator('.cc-chip.idea').evaluateAll(bs => bs.map(b => ({ d: +b.closest('.cc-d').querySelector('.cc-dn').textContent.split(' ')[0], k: b.closest('.cc-l').dataset.k, t: b.getAttribute('aria-label') })));
+  expect(ideas).toHaveLength(6);
+  const porDia = {};
+  for (const x of ideas) {
+    const w = new Date(2026, 10, x.d).getDay(); expect(w >= 1 && w <= 4).toBe(true); // de lunes a jueves
+    expect(x.d).toBeGreaterThan(5); // desde mañana
+    porDia[x.d] = (porDia[x.d] || 0) + 1 + (x.d === 9 ? 1 : 0);
+    if (x.t.includes('GRUPAL ART')) expect(x.k).toBe('Nave 2|L-2630'); // GRUPAL ART solo descarga en Nave 2
+  }
+  for (const n of Object.values(porDia)) expect(n).toBeLessThanOrEqual(2); // máximo 2 de AlSi9 al día (contando el de verdad del 9)
+  expect(ideas.filter(x => x.k === 'Nave 1|L-2630').length).toBeGreaterThan(0); expect(ideas.filter(x => x.k === 'Nave 2|L-2630').length).toBeGreaterThan(0);
+  // no se ha guardado nada
+  let E = await page.evaluate(() => window.__D.cfg.app.plan['2026-11'].entradas); expect(E).toHaveLength(1);
+  // tocar una idea la pone de verdad
+  await card.locator('.cc-chip.idea').first().click(); await page.waitForTimeout(400);
+  E = await page.evaluate(() => window.__D.cfg.app.plan['2026-11'].entradas); expect(E).toHaveLength(2);
+  await expect(card.locator('.cc-chip.idea')).toHaveCount(5);
+  // se puede ocultar
+  await card.getByRole('button', { name: 'Ocultar idea de reparto' }).click(); await page.waitForTimeout(300);
+  await expect(card.locator('.cc-chip.idea')).toHaveCount(0);
+  expect(err).toEqual([]);
+});
+
 test('Horneros: semana con rotación, cambio de un día y consultas por hornero', async ({ page }) => {
   const err = await vigila(page);
   await page.addInitScript(() => { const rows = [{ col: 'alm_cat', id: 'app', data: { maquinas: [{ id: 'm1', cod: 'F25' }], articulos: [{ id: 't1', fam: 'horno', desc: 'Tolva de hierro' }] } },
