@@ -754,8 +754,20 @@ test('Calendario de camiones: stock de cada día, camiones del color del proveed
   await page.locator('.cc-d', { has: page.locator('.cc-dn', { hasText: /^18$/ }) }).locator('.cc-chip').click(); await page.waitForTimeout(400);
   E = await page.evaluate(() => window.__D.cfg.app.plan['2026-11'].entradas);
   expect(E.find(x => x.f === '2026-11-18').p).toBe('Estrella');
+  // con el pincel, tocar la nave de un día añade un camión de ese proveedor (copiar la hoja del jefe de compras)
+  for (const d of [20, 23]) { await page.locator('.cc-d', { has: page.locator('.cc-dn', { hasText: new RegExp('^' + d + '( ·|$)') }) }).locator('.cc-l[data-k="Nave 1|L-2630"]').click(); await page.waitForTimeout(400); }
+  E = await page.evaluate(() => window.__D.cfg.app.plan['2026-11'].entradas);
+  expect(E.filter(x => x.p === 'Estrella').map(x => x.f).sort()).toEqual(['2026-11-16', '2026-11-18', '2026-11-20', '2026-11-23']);
+  // los contratados se cuentan solos: Estrella tenía 3 y ya hay 4 en el calendario
+  const C = await page.evaluate(() => window.__D.cfg.app.plan['2026-11'].camiones);
+  expect(C.find(c => c.p === 'Estrella').n).toBe(4);
+  expect(C.find(c => c.p === 'Bepesa').n).toBe(11);
   await page.locator('.cc-pincel button', { hasText: 'Terminar' }).click();
   await expect(page.locator('.cc-pincel')).toHaveCount(0);
+  // un camión nuevo trae propuesto el proveedor con más camiones contratados sin colocar (Bepesa)
+  await page.locator('.cc-d', { has: page.locator('.cc-dn', { hasText: /^19$/ }) }).locator('.cc-l[data-k="Nave 1|L-2630"]').click();
+  await expect(page.locator('#cm-p')).toHaveValue('Bepesa');
+  await page.locator('.dlg button', { hasText: 'Cancelar' }).click();
   expect(await desbordes(page)).toEqual([]);
   expect(err).toEqual([]);
 });

@@ -20,7 +20,19 @@ const PROV_COL=["#9A6B14","#6B4FA0","#2A7F86","#A6497C","#5D6B78"];
 function colProv(p,provs){if(!p)return"var(--mut)";const f=PROV_FAB.find(([re])=>re.test(p));if(f)return f[1];
   const otros=provs.filter(x=>!PROV_FAB.some(([re])=>re.test(x))),i=otros.indexOf(p);return PROV_COL[(i<0?otros.length:i)%PROV_COL.length];}
 const mesDeF=f=>f.slice(0,7);
-async function guardarEntradas(mes,lista){const c=Object.assign({},cfg.plan||{});c[mes]=Object.assign({camiones:[],consumo:{},entradas:[]},c[mes]||{},{entradas:lista});cfg.plan=c;await saveCfg();}
+/* 1/12/2026: los camiones se meten una sola vez, en el calendario (como la hoja de papel del jefe de compras).
+   Los «camiones contratados» de cada proveedor y aleación suben solos hasta los que hay colocados (nunca bajan solos:
+   si el jefe quita uno, se quita también en «Camiones contratados»). */
+function contratadosConCalendario(cams,lista){const C=(cams||[]).map(c=>Object.assign({},c)),N={};
+  lista.forEach(x=>{if(x.o==="B"||!x.p||!x.k)return;const m=x.k.split("|")[1],k=x.p+"|"+m;N[k]=(N[k]||0)+1;});
+  Object.keys(N).forEach(k=>{const[p,m]=k.split("|");const c=C.find(z=>z.p===p&&z.m===m);if(c){if((c.n||0)<N[k])c.n=N[k];}else C.push({p,m,n:N[k]});});
+  return C;}
+async function guardarEntradas(mes,lista){const c=Object.assign({},cfg.plan||{});const P=Object.assign({camiones:[],consumo:{},entradas:[]},c[mes]||{});
+  c[mes]=Object.assign(P,{entradas:lista,camiones:contratadosConCalendario(P.camiones,lista)});cfg.plan=c;await saveCfg();}
+/* proveedor que se propone para un camión nuevo: el que más camiones contratados tiene sin colocar de esa aleación (y que pueda descargar en esa nave) */
+function provPropuesto(m,k){const P=(cfg.plan||{})[m]||{},cams=P.camiones||[],ents=P.entradas||[];if(!k)return"";const mm=k.split("|")[1];let mejor="",max=0;
+  cams.filter(c=>c.m===mm&&c.p&&permiteNave(c.p,k)).forEach(c=>{const pend=(c.n||0)-ents.filter(x=>x.o!=="B"&&x.p===c.p&&x.k&&x.k.split("|")[1]===mm).length;if(pend>max){max=pend;mejor=c.p;}});
+  return mejor;}
 /* mover una entrada (de día, de línea o de proveedor); si cambia de mes pasa al plan de ese mes */
 async function moverEntrada(m,ents,idx,cambio){const x=ents[idx],nx=Object.assign({},x,cambio);
   if(nx.o!=="B"&&nx.p&&!permiteNave(nx.p,nx.k)){avisoNave(nx.p);return false;}
@@ -29,7 +41,7 @@ async function moverEntrada(m,ents,idx,cambio){const x=ents[idx],nx=Object.assig
   if(m2===m){const L=ents.slice();L[idx]=nx;await guardarEntradas(m,L.sort((a,b)=>(a.f||"").localeCompare(b.f||"")));}
   else{const L=ents.filter((_,i)=>i!==idx),P2=((cfg.plan||{})[m2]||{}).entradas||[];await guardarEntradas(m,L);await guardarEntradas(m2,P2.concat([nx]).sort((a,b)=>(a.f||"").localeCompare(b.f||"")));}
   return true;}
-function dlgCamion(m,ents,idx,provs,nuevo){const x=nuevo||ents[idx],f={f:x.f,k:x.k||"",p:x.p||"",fa:String(x.fa||Math.round(mediaCamion((x.k||"|L-2630").split("|")[1]).fa))};
+function dlgCamion(m,ents,idx,provs,nuevo){const x=nuevo||ents[idx],f={f:x.f,k:x.k||"",p:x.p||(nuevo?provPropuesto(m,x.k):""),fa:String(x.fa||Math.round(mediaCamion((x.k||"|L-2630").split("|")[1]).fa))};
   const esB=x.o==="B";
   const ov=el("div",{class:"dlg-ov",onclick:e=>{if(e.target===ov)ov.remove();}});const cerrar=()=>ov.remove();
   const lin=LINEAS.filter(([n])=>!esB||!x.k||n===x.k.split("|")[0]).map(([n,mm])=>{const k=key(n,mm);const o=el("option",{value:k,text:etiqLinea(k)});if(f.k===k)o.selected=true;return o;});
@@ -55,10 +67,11 @@ function dlgCamion(m,ents,idx,provs,nuevo){const x=nuevo||ents[idx],f={f:x.f,k:x
       el("button",{type:"button",class:"btn",id:"cm-ok",text:nuevo?"Añadir":"Guardar",onclick:guardar})])]);
   ov.appendChild(box);document.body.appendChild(ov);}
 function calCamionesCard(o){const {m,ents,cons,SIp,B,cams}=o,h=hoy();
-  const provs=[...new Set(cams.map(c=>c.p).concat(ents.map(x=>x.p)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
+  /* todos los proveedores de aluminio, para poder copiar la hoja del jefe de compras con el pincel */
+  const provs=[...new Set(cams.map(c=>c.p).concat(ents.map(x=>x.p),cfg.proveedores||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
   const dias=diasMes(m),w0=(new Date(+m.slice(0,4),+m.slice(5,7)-1,1).getDay()+6)%7;
   /* líneas que se pintan: las que tienen algo en fábrica o algún camión este mes */
-  const lin=LINEAS.map(([n,mm])=>key(n,mm)).filter(k=>(SIp.ini[k]||0)>0||ents.some(x=>x.k===k));
+  const lin=LINEAS.map(([n,mm])=>key(n,mm)).filter(k=>(SIp.ini[k]||0)>0||ents.some(x=>x.k===k)||cams.some(c=>c.m===k.split("|")[1]));
   /* stock al empezar cada día (desde hoy), con la misma cuenta que la proyección */
   const ini={};lin.forEach(k=>{let f=SIp.ini[k]||0;ini[k]={};dias.forEach(d=>{if(d<h)return;ini[k][d]=Math.round(f);
     const ent=ents.filter(x=>x.f===d&&x.k===k&&!x.rec).reduce((a,x)=>a+x.fa,0);f=f+ent-(cons[k]||0)*relevosDia(d)/3;});});
@@ -81,7 +94,12 @@ function calCamionesCard(o){const {m,ents,cons,SIp,B,cams}=o,h=hoy();
       const est=v==null?"":v<0?" neg":mn&&v<mn?" bajo":"";
       const chips=ents.map((x,i)=>[x,i]).filter(([x])=>x.f===d&&x.k===k).map(([x,i])=>chip(x,i));
       return el("div",{class:"cc-l",style:"--lc:"+MAT[mm].col,"data-k":k,ondragover:e=>{e.preventDefault();e.currentTarget.classList.add("over");},ondragleave:e=>e.currentTarget.classList.remove("over"),ondrop:soltar(d,k),
-        onclick:()=>{if(pas){toast("Ese día ya ha pasado");return;}dlgCamion(m,ents,-1,provs,{f:d,k,o:"C"});},title:etiqLinea(k)+(v!=null?": "+fmt(v)+" f al empezar el día":"")},
+        onclick:async()=>{if(pas){toast("Ese día ya ha pasado");return;}
+          /* con un proveedor elegido arriba: el camión se añade directamente con ese proveedor (copiar la hoja de un toque) */
+          if(pincelProv){if(!permiteNave(pincelProv,k)){avisoNave(pincelProv);return;}
+            try{await guardarEntradas(m,ents.concat([{f:d,k,fa:Math.round(mediaCamion(mm,pincelProv).fa),o:"C",p:pincelProv}]).sort((a,b)=>(a.f||"").localeCompare(b.f||"")));
+              toast("Camión de "+pincelProv+": "+diaSem(d)+" "+dmy(d)+" · "+etiqLinea(k));render();}catch(er){toast("No se pudo guardar");}return;}
+          dlgCamion(m,ents,-1,provs,{f:d,k,o:"C"});},title:etiqLinea(k)+(v!=null?": "+fmt(v)+" f al empezar el día":"")},
         [el("span",{class:"cc-n",text:n.replace("Nave ","N")+(mm==="L-2521-B"?"·12":"")}),el("b",{class:"num cc-v"+est,text:v==null?"":fmt(v)})].concat(chips));});
     celdas.push(el("div",{class:"cc-d"+(fin?" finde":"")+(rel===0?" libre":"")+(d===h?" hoy":"")+(pas?" pasado":"")},[el("div",{class:"cc-dn",text:String(+d.slice(8))+(rel===2?" · sin N":rel===1?" · 1 rel.":"")})].concat(rel===0&&!ents.some(x=>x.f===d)?[]:filas)));});
   /* resumen por proveedor: contratados, colocados y lo que falta por colocar */
@@ -95,8 +113,8 @@ function calCamionesCard(o){const {m,ents,cons,SIp,B,cams}=o,h=hoy();
     el("div",{class:"bd",style:"display:flex;flex-direction:column;gap:10px"},[
       (()=>{const M=ents.filter(x=>x.o!=="B"&&!x.rec&&x.p&&!permiteNave(x.p,x.k));if(!M.length)return null;const ps=[...new Set(M.map(x=>x.p))];
         return el("div",{class:"banner b",text:M.length+(M.length===1?" camión de ":" camiones de ")+ps.join(", ")+(M.length===1?" está asignado":" están asignados")+" a una nave en la que no puede descargar ("+ps.map(p=>p+" solo descarga en "+naveProv(p)).join("; ")+"). Revísalo: "+M.map(x=>diaSem(x.f)+" "+dmy(x.f)+" · "+x.k.split("|")[0]).join(", ")+"."});})(),
-      pincelProv?el("div",{class:"banner w cc-pincel"},[el("span",{text:"Poniendo «"+pincelProv+"»: toca cada camión que sea de "+pincelProv+"."}),el("button",{type:"button",class:"btn peq",text:"Terminar",onclick:()=>{pincelProv=null;render();}})]):
-        provs.length?el("p",{class:"hint",style:"margin:0",text:"Para poner el proveedor rápido: toca un proveedor de aquí abajo y luego toca sus camiones en el calendario."}):null,
+      pincelProv?el("div",{class:"banner w cc-pincel"},[el("span",{text:"Poniendo «"+pincelProv+"»: toca la nave de un día para añadir un camión de "+pincelProv+", o toca un camión que ya esté para que sea de "+pincelProv+"."}),el("button",{type:"button",class:"btn peq",text:"Terminar",onclick:()=>{pincelProv=null;render();}})]):
+        provs.length?el("p",{class:"hint",style:"margin:0",text:"Para pasar la hoja del jefe de compras: toca un proveedor de aquí abajo y luego toca la nave de cada día en que llega un camión suyo. Los camiones contratados se cuentan solos."}):null,
       res.length?el("div",{class:"cc-provs"},res):el("p",{class:"hint",style:"margin:0",text:"Mete los camiones contratados del mes (ventana «Camiones contratados») y colócalos aquí."}),
       el("div",{class:"tw cc-tw"},[el("div",{class:"cc"},["L","M","X","J","V","S","D"].map((t,i)=>el("div",{class:"cc-h"+(i>=5?" finde":""),text:t})).concat(celdas))]),
       el("p",{class:"hint",style:"margin:0",text:"Cada día: los fardos que habrá en fábrica de cada nave al empezar (en rojo si se acaba, en amarillo bajo el mínimo) y los camiones que llegan, del color de su proveedor. Toca un camión para cambiarlo de día, de nave o de proveedor, o arrástralo en el ordenador. Toca un hueco para añadir uno."})])]);}
