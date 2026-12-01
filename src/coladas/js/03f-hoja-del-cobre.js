@@ -22,17 +22,21 @@ const cargasCobre=()=>todosMovs().filter(r=>r.t==="G"&&r.cg&&!r.h);
 const kg3=v=>(Math.round((v||0)*1000)/1000).toLocaleString("es-ES",{minimumFractionDigits:3,maximumFractionDigits:3});
 const fmtKg3=v=>(Math.round((v||0)*1000)/1000).toLocaleString("es-ES",{minimumFractionDigits:0,maximumFractionDigits:3});
 /* --- lo que se escribe, a datos --- */
-/* fecha: «27» (día 27 del mes de la línea anterior o de hoy; si aún no ha llegado, del mes anterior), «27/11», «2711», «27-11-26», «27/11/2026» */
+/* fecha: «27» (el día 27 más cercano a la línea anterior —o a hoy— sin pasar de hoy: después del 30/11, «1» es el 1/12),
+   «27.11», «27,11», «2711», «27/11», «27-11-26», «27/11/2026». En el móvil el teclado de números no tiene «/»: vale el punto o la coma */
+const fechaCuTxt=f=>f?["dom","lun","mar","mié","jue","vie","sáb"][new Date(f+"T12:00:00").getDay()]+" "+dmy(f):"";
 function leerFechaCu(t,base){t=String(t||"").trim();if(!t)return null;base=base||hoy();
-  let d,m,y;const p=t.split(/[\/\-.\s]+/).filter(Boolean);
+  let d,m,y;const p=t.split(/[\/\-.,\s]+/).filter(Boolean);
   if(p.length===1&&/^\d{3,4}$/.test(p[0])){const s=p[0].padStart(4,"0");d=+s.slice(0,2);m=+s.slice(2);}
   else if(p.length===1){d=+p[0];}else{d=+p[0];m=+p[1];if(p[2])y=+p[2];}
   if(y!=null&&y<100)y+=2000;
   if(!(d>=1&&d<=31))return null;
-  let Y=y||+base.slice(0,4),M=m||+base.slice(5,7);if(!(M>=1&&M<=12))return null;
-  let f=Y+"-"+String(M).padStart(2,"0")+"-"+String(d).padStart(2,"0");
-  if(!m&&f>hoy()){M--;if(M<1){M=12;Y--;}f=Y+"-"+String(M).padStart(2,"0")+"-"+String(d).padStart(2,"0");}
-  const x=new Date(Y,M-1,d);if(x.getMonth()!==M-1)return null;return f;}
+  const ok=(Y,M)=>{const x=new Date(Y,M-1,d);return x.getMonth()===M-1?Y+"-"+String(M).padStart(2,"0")+"-"+String(d).padStart(2,"0"):null;};
+  if(!m){/* solo el día: el mes de la línea anterior, el siguiente o el anterior; el más cercano que no pase de hoy */
+    const bY=+base.slice(0,4),bM=+base.slice(5,7),bt=new Date(base+"T12:00:00").getTime(),H=hoy();let mejor=null,dist=1e15;
+    [0,1,-1].forEach(k=>{let M=bM+k,Y=bY;if(M>12){M=1;Y++;}if(M<1){M=12;Y--;}const f=ok(Y,M);if(!f||f>H)return;const dd=Math.abs(new Date(f+"T12:00:00").getTime()-bt);if(dd<dist){dist=dd;mejor=f;}});
+    return mejor;}
+  const Y=y||+base.slice(0,4);if(!(m>=1&&m<=12))return null;return ok(Y,m);}
 /* hora: «11» → 11:00 · «1100» o «11:00» o «11.00» → 11:00 · «710» o «7.10» o «7,10» → 07:10 */
 function leerHoraCu(t){t=String(t||"").trim();if(!t)return null;let h,mi;
   const p=t.split(/[:.,h\s]+/).filter(Boolean);
@@ -65,8 +69,9 @@ const lineaNuevaCu=p=>({op:p?p.op:"",f:p?p.f:"",h:"",mq:p?p.mq:"",al:"",cu:""});
 
 function vHojaCobre(){const H=hojaCu();
   const filas=el("div",{style:"display:grid;gap:8px"}),resumen=el("div"),go=el("button",{id:"cb-go",class:"btn",type:"button",text:"Guardar"});
-  const CAMPOS=[["op","Operario","numeric","174"],["f","Fecha","numeric","27"],["h","Hora","numeric","11 o 7.10"],["mq","Máquina","text","22"],["al","Kg aluminio","decimal","480"],["cu","Kg cobre","decimal","3,370"]];
-  const base=i=>{for(let j=i-1;j>=0;j--){const f=leerFechaCu(H.L[j].f);if(f)return f;}return hoy();};
+  const CAMPOS=[["op","Operario","numeric","174"],["f","Fecha","decimal","27"],["h","Hora","decimal","11 o 7.10"],["mq","Máquina","text","22"],["al","Kg aluminio","decimal","480"],["cu","Kg cobre","decimal","3,370"]];
+  /* la fecha de cada línea se lee a partir de la de la línea anterior (y la primera, a partir de hoy) */
+  const base=i=>{let b=hoy();for(let j=0;j<i;j++){const f=leerFechaCu(H.L[j].f,b);if(f)b=f;}return b;};
   const estados=[];
   /* repinta el estado de cada línea y el resumen, sin volver a pintar las casillas (así no se pierde lo que escribes) */
   const refresca=()=>{let n=0,ya=0,mal=0;const T={};
@@ -76,7 +81,7 @@ function vHojaCobre(){const H=hojaCu();
       if(!o.ok){mal++;st.classList.add("mal");st.textContent="Falta o no se entiende: "+o.mal.join(", ");return;}
       if(o.ya){ya++;st.classList.add("ya");st.textContent="Ya está apuntada: no se vuelve a guardar";return;}
       n++;const k=o.R.f+"|"+o.R.u+"|"+o.nv;T[k]=(T[k]||0)+o.cu;
-      st.classList.add("ok");st.textContent=o.R.u+" del "+dmy(o.R.f)+" · "+o.nv+(o.al?" · "+(Math.round(o.cu/o.al*10000)/100).toLocaleString("es-ES")+" % de cobre":"");});
+      st.classList.add("ok");st.textContent=fechaCuTxt(o.f)+(o.h?" "+o.h:"")+" → "+o.R.u+" del "+dmy(o.R.f)+" · "+o.nv+(o.al?" · "+(Math.round(o.cu/o.al*10000)/100).toLocaleString("es-ES")+" % de cobre":"");});
     resumen.textContent="";const ks=Object.keys(T).sort((a,b)=>{const[fa,ua]=a.split("|"),[fb,ub]=b.split("|");return (fa+TURNOS.indexOf(ua)).localeCompare(fb+TURNOS.indexOf(ub));});
     if(ks.length)resumen.appendChild(el("div",{class:"cb-res"},[el("b",{text:"Lo que se va a guardar"})].concat(ks.map(k=>{const[f,u,nv]=k.split("|");
       return el("div",{class:"cb-res-l"},[el("span",{text:u+" del "+dmy(f)+" · "+nv}),el("b",{class:"num",text:kg3(T[k])+" kg"})]);}))));
@@ -115,7 +120,7 @@ function vHojaCobre(){const H=hojaCu();
     draft.hojaCu={L:[lineaNuevaCu(H.L[H.L.length-1])]};draft.hojaCu.L[0].f="";guardaHojaCu();render();}});
   const form=el("div",{class:"card"},[el("div",{class:"hd"},[el("span",{class:"tagm",style:"background:var(--cobre)"}),el("h2",{text:"Pasar la hoja del cobre"})]),el("div",{class:"bd"},[
     el("p",{style:"margin:0 0 6px;color:var(--mut);font-size:14px",text:"Copia las líneas como están en la hoja. Cada línea nueva ya trae el operario, la fecha y la máquina de la anterior: cambia solo lo que cambie. Con «Siguiente» del teclado pasas de casilla y al final de la línea se abre otra."}),
-    el("p",{class:"cb-ayuda",text:"Fecha: 27 o 27/11 · Hora: 11, 1100 o 7.10 · Máquina: 22 (= F22) · Cobre: 3,370 o 3.370"}),
+    el("p",{class:"cb-ayuda",text:"Fecha: 27 (solo el día) o 27.11 (día y mes; con punto o coma, o 2711) · Hora: 11, 1100 o 7.10 · Máquina: 22 (= F22) · Cobre: 3,370 o 3.370"}),
     filas,
     el("div",{class:"row",style:"margin-top:8px"},[el("button",{type:"button",class:"btn sec",text:"＋ Otra línea",onclick:()=>{const i=H.L.length;H.L.push(lineaNuevaCu(H.L[i-1]));guardaHojaCu();pintaFilas("cb-h-"+i);}}),vaciar]),
     resumen,go])]);

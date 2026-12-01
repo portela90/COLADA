@@ -21,7 +21,7 @@ test('se pasa la hoja con el teclado: cada línea copia la anterior y va a su re
   await abrirHoja(page);
   // línea 1, completa: 174 · 30 · 11 · 22 · 480 · 3,370
   for (const [k, v] of [['op', '174'], ['f', '30'], ['h', '11'], ['mq', '22'], ['al', '480'], ['cu', '3,370']]) await escribe(page, 'cb-' + k + '-0', v);
-  await expect(page.locator('.cb-est').first()).toHaveText('Mañana del 30/10 · Nave 1 · 0,7 % de cobre');
+  await expect(page.locator('.cb-est').first()).toHaveText('vie 30/10 11:00 → Mañana del 30/10 · Nave 1 · 0,7 % de cobre');
   // al acabar la línea se abre otra con el operario, la fecha y la máquina, y el cursor en la hora
   await expect(page.locator('#cb-op-1')).toHaveValue('174'); await expect(page.locator('#cb-f-1')).toHaveValue('30'); await expect(page.locator('#cb-mq-1')).toHaveValue('22');
   await expect(page.locator('#cb-h-1')).toBeFocused();
@@ -68,7 +68,7 @@ test('lo que no se entiende sale en rojo y no deja guardar; lo escrito no se pie
   await expect(st).toContainText('hora'); await expect(st).toContainText('no conozco la máquina «999»'); await expect(st).toContainText('es mucho');
   await expect(page.locator('#cb-go')).toBeDisabled();
   await page.locator('#cb-h-0').fill('7.10'); await page.locator('#cb-mq-0').fill('f-22'); await page.locator('#cb-cu-0').fill('3,195');
-  await expect(st).toHaveText('Mañana del 30/10 · Nave 1');
+  await expect(st).toHaveText('vie 30/10 07:10 → Mañana del 30/10 · Nave 1');
   await expect(page.locator('#cb-go')).toBeEnabled();
   // se va a otra pestaña y vuelve: la línea sigue ahí
   await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Stock').click()); await page.waitForTimeout(300);
@@ -82,10 +82,24 @@ test('fechas y horas como se escriben en la hoja', async ({ page }) => {
   await vigila(page);
   await abrirHoja(page);
   const prueba = async (f, h) => { await page.locator('#cb-f-0').fill(f); await page.locator('#cb-h-0').fill(h); await page.locator('#cb-mq-0').fill('22'); await page.locator('#cb-cu-0').fill('3'); return page.locator('.cb-est').first().textContent(); };
-  expect(await prueba('27-10-26', '1430')).toBe('Tarde del 27/10 · Nave 1');
-  expect(await prueba('2710', '22')).toBe('Noche del 27/10 · Nave 1');
-  expect(await prueba('28/10', '5,50')).toBe('Noche del 27/10 · Nave 1');
-  expect(await prueba('30', '6')).toBe('Mañana del 30/10 · Nave 1');
+  expect(await prueba('27-10-26', '1430')).toMatch(/→ Tarde del 27\/10 · Nave 1$/);
+  expect(await prueba('2710', '22')).toMatch(/→ Noche del 27\/10 · Nave 1$/);
+  expect(await prueba('28/10', '5,50')).toMatch(/→ Noche del 27\/10 · Nave 1$/);
+  expect(await prueba('30', '6')).toMatch(/^vie 30\/10 06:00 → Mañana del 30\/10 · Nave 1$/);
+  // en el móvil el teclado de números no tiene «/»: día y mes con punto o con coma
+  expect(await prueba('27.10', '11')).toMatch(/^mar 27\/10 11:00 → Mañana del 27\/10/);
+  expect(await prueba('27,10', '11')).toMatch(/^mar 27\/10 11:00/);
+  // solo el día: el más cercano sin pasar de hoy (31/10): «1» es el 1/10, no el 1/11
+  expect(await prueba('1', '11')).toMatch(/^jue 01\/10 11:00/);
+});
+
+test('cambio de mes: después de una línea del 30/09, «1» es el 1/10 (no el 1/09)', async ({ page }) => {
+  await vigila(page);
+  await abrirHoja(page);
+  await page.locator('#cb-f-0').fill('30.9'); await page.locator('#cb-h-0').fill('23'); await page.locator('#cb-mq-0').fill('22'); await page.locator('#cb-cu-0').fill('3');
+  await page.getByRole('button', { name: '＋ Otra línea' }).click();
+  await page.locator('#cb-f-1').fill('1'); await page.locator('#cb-h-1').fill('8'); await page.locator('#cb-mq-1').fill('22'); await page.locator('#cb-cu-1').fill('3');
+  await expect(page.locator('.cb-est').nth(1)).toHaveText(/^jue 01\/10 08:00 → Mañana del 01\/10/);
 });
 
 test.describe('en el móvil', () => {
