@@ -6,13 +6,28 @@
    traiga del externo se resta de lo que hay que pedir. Reparto por proveedor
    en la misma proporción que los camiones contratados de este mes. */
 const mesSig=m=>{const d=new Date(+m.slice(0,4),+m.slice(5,7),1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");};
+/* 1/12/2026: gasto REAL por día de trabajo de los 2 meses completos anteriores (lo apuntado en los partes más el
+   consumo no registrado). Ya lleva dentro los paros y averías normales de cualquier mes. Antes el pedido usaba la
+   previsión por máquinas (como si todas trabajaran todos los relevos) y pedía camiones de más. */
+const mesAntP=m=>{const d=new Date(+m.slice(0,4),+m.slice(5,7)-2,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");};
+function gastoRealDia(){const m0=hoy().slice(0,7),M=[mesAntP(mesAntP(m0)),mesAntP(m0)];
+  const lot={};lotes.forEach(l=>{lot[l.id]=l;});
+  const dias=M.reduce((a,mm)=>a+laborables(mm+"-01",finDeMes(mm)),0),fa={};
+  todosMovs().forEach(r=>{if(r.h||!r.f||M.indexOf(r.f.slice(0,7))<0)return;let l=null,v=0;
+    if(r.t==="C"){l=lot[r.o];v=r.fa||0;}
+    else if(typeof esConsNR==="function"&&esConsNR(r)){l=lot[r.o||r.d];v=(r.o&&!r.d?1:-1)*Math.abs(r.fa||0);}
+    if(!l||!v)return;const k=key(l.nave,l.material);fa[k]=(fa[k]||0)+v;});
+  return{M,dias,fa,dia:k=>dias>0&&fa[k]>0?fa[k]/dias:null};}
 function pedidoSiguiente(m,cons,B,bpUsar){
   const PL=plmes(),h=hoy(),sig=mesSig(m),dSig=laborables(sig+"-01",finDeMes(sig));
   const minimo=k=>((cfg.minimos||{})[k]||{}).fardosNave||0;
   const quedanDias=diasMes(m).filter(d=>d>=h),SI=stockInicio(m,cons,B);
-  const filas=LINEAS.map(([n,mt])=>{const k=key(n,mt),c=cons[k]||0;
+  const GR=gastoRealDia();
+  const filas=LINEAS.map(([n,mt])=>{const k=key(n,mt),cAct=cons[k]||0;
+    /* gasto por día del mes siguiente: el que hayas escrito a mano en «Consumo previsto»; si no, el real; si no hay datos, la previsión */
+    const forz=PL.consumo&&PL.consumo[k]!=null,real=GR.dia(k),c=forz?PL.consumo[k]:real!=null?real:cAct,fuente=forz?"escrito":real!=null?"real":"previsión";
     const llega=PL.entradas.filter(x=>!x.rec&&x.k===k).reduce((a,x)=>a+x.fa,0);
-    const finPlan=SI.ini[k]+llega-quedanDias.reduce((a,d)=>a+c*relevosDia(d)/3,0);
+    const finPlan=SI.ini[k]+llega-quedanDias.reduce((a,d)=>a+cAct*relevosDia(d)/3,0);/* el resto de este mes, igual que el calendario */
     /* con el plan tal cual: si se queda corto se avisa, y el mes siguiente empieza en 0 */
     const corto=finPlan<minimo(k),fin=Math.max(0,finPlan);
     const extPlan=PL.entradas.filter(x=>!x.rec&&x.k===k&&x.o==="B").reduce((a,x)=>a+x.fa,0);
@@ -21,8 +36,8 @@ function pedidoSiguiente(m,cons,B,bpUsar){
     const necesita=Math.max(0,consSig+colchon-fin);
     const bp=Math.min(bpUsar[k]||0,extLibre);
     const mc=mediaCamion(mt),cam=necesita-bp>0?Math.ceil((necesita-bp)/mc.fa):0;
-    return{k,n,mt,c,fin,finPlan,corto,consSig,colchon,necesita,extLibre,bp,cam,faCam:mc.fa,kgCam:mc.kg};})
-    .filter(x=>x.c>0||x.fin>0);
+    return{k,n,mt,c,cAct,fuente,fin,finPlan,corto,consSig,colchon,necesita,extLibre,bp,cam,faCam:mc.fa,kgCam:mc.kg};})
+    .filter(x=>x.c>0||x.cAct>0||x.fin>0);
   /* reparto por proveedor según los contratados de este mes */
   const reparto={};Object.keys(MAT).forEach(mt=>{const tot=filas.filter(x=>x.mt===mt).reduce((a,x)=>a+x.cam,0);if(!tot)return;
     const base={};(PL.camiones||[]).filter(c=>c.m===mt).forEach(c=>base[c.p]=(base[c.p]||0)+(c.n||0));
@@ -31,7 +46,7 @@ function pedidoSiguiente(m,cons,B,bpUsar){
     const r=Object.keys(base).map(p=>({p,x:tot*base[p]/sb}));r.forEach(o=>{o.n=Math.floor(o.x);});
     let falta=tot-r.reduce((a,o)=>a+o.n,0);r.slice().sort((a,b)=>(b.x-b.n)-(a.x-a.n)).forEach(o=>{if(falta>0){o.n++;falta--;}});
     reparto[mt]=r.filter(o=>o.n>0).sort((a,b)=>b.n-a.n);});
-  return{sig,dSig,filas,reparto};
+  return{sig,dSig,filas,reparto,GR};
 }
 function pedidoCard(m,cons,B){
   draft.bpSig=draft.bpSig||{};
@@ -55,11 +70,19 @@ function pedidoCard(m,cons,B){
     if(yaHay.length&&!(await confirmar("En "+nomMes(sig)+" ya hay "+yaHay.reduce((a,c)=>a+(c.n||0),0)+" camiones contratados. ¿Los sustituyo por este pedido?",{titulo:"Pasar el pedido",ok:"Sustituir"})))return;
     try{const c=Object.assign({},cfg.plan||{});c[sig]=Object.assign({camiones:[],consumo:{},entradas:[]},c[sig]||{},{camiones:nuevos});cfg.plan=c;await saveCfg();toast("Pedido pasado a "+nomMes(sig));render();}catch(e){toast("No se pudo guardar");}};
   const cortos=P.filas.filter(x=>x.corto);
+  const nomM=mm=>nomMes(mm).split(" ")[0],mesesGR=P.GR.M.map(nomM).join(" y ");
+  const cuentas=el("div",{style:"display:flex;flex-direction:column;gap:4px"},[el("h3",{style:"margin:0;font-size:15px",text:"De dónde sale"})].concat(P.filas.filter(x=>x.c>0||x.cam>0).map(x=>{
+    const queda=Math.round(x.consSig+x.colchon-x.fin-x.bp);
+    return el("p",{class:"num",style:"margin:0;font-size:14px;line-height:1.5"},[el("b",{text:etiqLinea(x.k)+": "}),
+      document.createTextNode("gasto de "+nomM(sig)+" "+f1(x.c)+" f/día × "+P.dSig.toLocaleString("es-ES")+" días = "+fmt(Math.round(x.consSig))+" + colchón "+fmt(Math.round(x.colchon))+
+        " − acaba "+nomM(m)+" "+fmt(Math.round(x.fin))+(x.bp?" − del externo "+fmt(x.bp):"")+" = "+(queda>0?fmt(queda)+" f ÷ "+f1(x.faCam)+" f por camión = "+f1(queda/x.faCam)+" → "+x.cam+" camion"+(x.cam===1?"":"es"):"no hace falta pedir")),
+      el("span",{class:"sub",text:" ("+(x.fuente==="real"?"lo gastado de verdad en "+mesesGR+" por día de trabajo":x.fuente==="escrito"?"el gasto que has escrito en «Consumo previsto»":"previsión por máquinas: no hay gasto de "+mesesGR)+")"})]);})));
   /* 1/12/2026: cómo repartiría esos camiones en el mes siguiente (la misma «idea de reparto» del calendario).
      Solo es una idea: no se guarda nada. Cuenta los camiones que ya estén puestos en ese mes. */
+  const consSig={};P.filas.forEach(x=>{consSig[x.k]=x.c;});
   const cSig=[];Object.keys(P.reparto).forEach(mt=>P.reparto[mt].forEach(o=>cSig.push({p:o.p==="Por decidir"?"":o.p,m:mt,n:o.n})));
   const entsSig=(((cfg.plan||{})[sig]||{}).entradas||[]);
-  const ideasSig=cSig.length?ideaReparto(sig,entsSig,cSig,cons,stockInicio(sig,cons,B)).sort((a,b)=>a.f.localeCompare(b.f)||a.k.localeCompare(b.k)):[];
+  const ideasSig=cSig.length?ideaReparto(sig,entsSig,cSig,consSig,stockInicio(sig,cons,B)).sort((a,b)=>a.f.localeCompare(b.f)||a.k.localeCompare(b.k)):[];
   const semana=f=>{const d=new Date(+f.slice(0,4),+f.slice(5,7)-1,+f.slice(8,10));d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getDate();};
   const reparteSig=ideasSig.length?el("div",{style:"display:flex;flex-direction:column;gap:6px"},[
     el("h3",{style:"margin:0;font-size:15px",text:"Cómo los repartiría en "+nomMes(sig).split(" ")[0]}),
@@ -75,7 +98,8 @@ function pedidoCard(m,cons,B){
     el("div",{class:"tw"},[el("table",{},[el("thead",{},[el("tr",{},[el("th",{text:"Línea"}),el("th",{class:"r",text:"Acaba "+nomMes(m).split(" ")[0]}),el("th",{class:"r",text:"Gasto "+nomMes(sig).split(" ")[0]}),el("th",{class:"r",text:"Colchón"}),el("th",{class:"r",text:"Del externo"}),el("th",{class:"r",text:"Camiones"})])]),
       el("tbody",{},filas)])]),
     el("div",{class:"bd",style:"display:flex;flex-direction:column;gap:10px"},(cortos.length?[el("div",{class:"banner w",text:"Con el plan de "+nomMes(m).split(" ")[0]+", "+cortos.map(x=>etiqLinea(x.k)+" acaba con "+fmt(Math.round(x.finPlan))+" f").join(" y ")+" (por debajo del mínimo). El pedido de "+nomMes(sig).split(" ")[0]+" ya cubre ese hueco desde el día 1."})]:[]).concat(resumen).concat([
-      el("p",{class:"hint",text:"Acaba = fardos en fábrica a fin de mes con el plan actual. Gasto = consumo previsto con las máquinas de ahora y los días de trabajo de "+nomMes(sig)+" (marca sus fiestas cambiando el mes de arriba). Colchón = mínimo + 2 días de gasto, para aguantar hasta el primer camión del mes siguiente. Si piensas traer BP del externo, pon los fardos y se descuentan. El reparto por proveedor sigue la proporción de los contratados de este mes."}),
+      el("p",{class:"hint",text:"Acaba = fardos en fábrica a fin de mes con el plan actual. Gasto = lo gastado de verdad por día de trabajo en "+mesesGR+" (con sus paros y averías) × los días de trabajo de "+nomMes(sig)+" (marca sus fiestas y cierres en su calendario). Colchón = mínimo + 2 días de gasto, para aguantar hasta el primer camión del mes siguiente. Si piensas traer BP del externo, pon los fardos y se descuentan. El reparto por proveedor sigue la proporción de los contratados de este mes."}),
+      cuentas,
       reparteSig,
       el("button",{type:"button",class:"btn sec",text:"Pasar a camiones contratados de "+nomMes(sig),onclick:pasar})]))]);
 }

@@ -991,12 +991,20 @@ test('Pedido del mes siguiente: dice cuántos camiones y cómo los repartiría (
   await page.setViewportSize({ width: 1300, height: 900 });
   await page.goto(url); await page.waitForTimeout(900);
   await page.evaluate(async () => { const app = Object.assign({}, __D.cfg.app); app.proveedores = ['Bepesa', 'GRUPAL ART'];
-    app.plan = { '2026-11': { camiones: [{ p: 'Bepesa', m: 'L-2630', n: 4 }, { p: 'GRUPAL ART', m: 'L-2630', n: 1 }], consumo: { 'Nave 1|L-2630': 6, 'Nave 2|L-2630': 4 }, entradas: [] } };
-    await db.doc('cfg/app').set(app); }); await page.waitForTimeout(300);
+    app.plan = { '2026-11': { camiones: [{ p: 'Bepesa', m: 'L-2630', n: 4 }, { p: 'GRUPAL ART', m: 'L-2630', n: 1 }], consumo: { 'Nave 2|L-2630': 4 }, entradas: [] } };
+    await db.doc('cfg/app').set(app);
+    // gasto de verdad en septiembre (más los 2 f de octubre del simulador): 422 f en Nave 1
+    await db.doc('mov/2026-09').set({ items: [{ i: 'x1', t: 'C', f: '2026-09-15', u: 'Mañana', o: 'l3', fa: 420 }] }); }); await page.waitForTimeout(300);
   await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Plan').click()); await page.waitForTimeout(300);
   await page.locator('.stk-t', { hasText: 'Pedido para' }).first().click(); await page.waitForTimeout(400);
   const card = page.locator('.card', { hasText: 'Pedido para diciembre' });
   await expect(card).toContainText('Cómo los repartiría en diciembre');
+  // de dónde sale: Nave 1 con el gasto de verdad de septiembre y octubre (≈ 422 f / unos 42 días de trabajo ≈ 10 f/día), Nave 2 con lo escrito
+  const n1 = card.locator('p', { hasText: 'Nave 1 · AlSi9:' });
+  await expect(n1).toContainText('lo gastado de verdad en septiembre y octubre por día de trabajo');
+  const fd = parseFloat((await n1.textContent()).match(/diciembre ([\d,]+) f\/día/)[1].replace(',', '.'));
+  expect(fd).toBeGreaterThan(9); expect(fd).toBeLessThan(11);
+  await expect(card.locator('p', { hasText: 'Nave 2 · AlSi9:' })).toContainText('el gasto que has escrito');
   const tot = +(await card.locator('.calc b').first().textContent()).match(/\d+/)[0];
   const filas = await card.locator('table.rep-sig tbody tr').evaluateAll(tr => tr.map(r => [...r.cells].map(c => c.textContent)));
   expect(filas).toHaveLength(tot); // todos los camiones del pedido
