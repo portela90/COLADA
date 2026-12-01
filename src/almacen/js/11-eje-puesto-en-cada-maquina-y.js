@@ -181,7 +181,7 @@ function vMol(v){
   v.appendChild(el("section",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Moldes ("+(cat.moldes||[]).length+")"}),el("button",{type:"button",class:"btn sec peq der",text:"＋ Molde",onclick:()=>formMolde(null)})]),
     (cat.moldes||[]).length?el("div",{class:"lst"},moldes().map(itMolde)):el("p",{class:"hint",style:"padding:10px 14px",text:"Todavía no hay moldes. Añádelos con su código, la pieza y el Ø de pistón que usa: así cada máquina sabrá qué pistón lleva según el molde puesto."})]));
   v.appendChild(el("section",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Contenedores ("+vivosCont().length+")"}),el("button",{type:"button",class:"btn sec peq der",text:"Ver contenedores",onclick:()=>irA("cont")})]),el("p",{class:"hint",style:"padding:10px 14px",text:"Los contenedores tienen su propia pestaña: estantería, inventario rápido y qué lleva cada máquina."})]));
-  const ult=todosMlog().slice(-15).reverse();
+  const ult=todosMlog().filter(x=>x.tipo==="molde"||x.tipo==="cont").slice(-15).reverse();
   if(ult.length)v.appendChild(el("section",{class:"card"},[el("div",{class:"hd"},el("h2",{text:"Últimos cambios de molde y contenedor"})),el("div",{class:"tw"},el("table",{},el("tbody",{},ult.map(x=>el("tr",{},[el("td",{class:"num",text:fmtF(x.f)}),el("td",{text:maqN(x.maq)}),el("td",{text:x.tipo==="molde"?"Molde":"Contenedor"}),el("td",{text:(x.tipo==="molde"?(moldeDe(x.val)||{}).cod:(contDe(x.val)||{}).cod)||"—"}),el("td",{text:x.by||""})])))))]));}
 /* consumo por inyectora: pistones y material sacado para cada máquina */
 function vCons(v){draft.cd=draft.cd||90;const D=draft.cd,hy=hoy(),des=sumaDias(hy,-D);
