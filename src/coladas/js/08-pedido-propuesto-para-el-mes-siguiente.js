@@ -55,12 +55,28 @@ function pedidoCard(m,cons,B){
     if(yaHay.length&&!(await confirmar("En "+nomMes(sig)+" ya hay "+yaHay.reduce((a,c)=>a+(c.n||0),0)+" camiones contratados. ¿Los sustituyo por este pedido?",{titulo:"Pasar el pedido",ok:"Sustituir"})))return;
     try{const c=Object.assign({},cfg.plan||{});c[sig]=Object.assign({camiones:[],consumo:{},entradas:[]},c[sig]||{},{camiones:nuevos});cfg.plan=c;await saveCfg();toast("Pedido pasado a "+nomMes(sig));render();}catch(e){toast("No se pudo guardar");}};
   const cortos=P.filas.filter(x=>x.corto);
+  /* 1/12/2026: cómo repartiría esos camiones en el mes siguiente (la misma «idea de reparto» del calendario).
+     Solo es una idea: no se guarda nada. Cuenta los camiones que ya estén puestos en ese mes. */
+  const cSig=[];Object.keys(P.reparto).forEach(mt=>P.reparto[mt].forEach(o=>cSig.push({p:o.p==="Por decidir"?"":o.p,m:mt,n:o.n})));
+  const entsSig=(((cfg.plan||{})[sig]||{}).entradas||[]);
+  const ideasSig=cSig.length?ideaReparto(sig,entsSig,cSig,cons,stockInicio(sig,cons,B)).sort((a,b)=>a.f.localeCompare(b.f)||a.k.localeCompare(b.k)):[];
+  const semana=f=>{const d=new Date(+f.slice(0,4),+f.slice(5,7)-1,+f.slice(8,10));d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getDate();};
+  const reparteSig=ideasSig.length?el("div",{style:"display:flex;flex-direction:column;gap:6px"},[
+    el("h3",{style:"margin:0;font-size:15px",text:"Cómo los repartiría en "+nomMes(sig).split(" ")[0]}),
+    el("div",{class:"tw"},[el("table",{class:"rep-sig"},[el("thead",{},[el("tr",{},[el("th",{text:"Día"}),el("th",{text:"Nave"}),el("th",{text:"Proveedor"}),el("th",{class:"r",text:"Fardos"})])]),
+      el("tbody",{},ideasSig.map((x,i)=>el("tr",{style:i&&semana(x.f)!==semana(ideasSig[i-1].f)?"border-top:2px solid var(--line)":""},[
+        el("td",{class:"num",text:diaSem(x.f)+" "+dmy(x.f)}),
+        el("td",{},[el("span",{class:"tagm",style:"background:"+MAT[x.k.split("|")[1]].col}),document.createTextNode(etiqLinea(x.k))]),
+        el("td",{},[el("span",{class:"cc-dot",style:"display:inline-block;margin-right:6px;--cc:"+(x.p?colProv(x.p,cSig.map(c=>c.p).filter(Boolean)):"var(--mut)")}),document.createTextNode(x.p||"Por decidir")]),
+        el("td",{class:"r num",text:fmt(x.fa)})])))])]),
+    el("p",{class:"hint",style:"margin:0",text:"Es solo una idea para hablarlo con el jefe de compras: no se guarda nada. Reparte los camiones para que el stock de cada nave quede lo más alto e igualado posible durante todo el mes (de lunes a jueves, como mucho 2 de AlSi9 y 1 de AlSi12 al día, y cada proveedor en su nave). Cuando el jefe te pase la hoja, apúntala en el «Calendario de camiones» de "+nomMes(sig).split(" ")[0]+"."})]):null;
   return el("div",{class:"card"},[
     el("div",{class:"hd"},[el("h2",{text:"Pedido para "+nomMes(sig)}),el("span",{class:"sub",style:"margin-left:auto",text:P.dSig.toLocaleString("es-ES")+" días de trabajo"})]),
     el("div",{class:"tw"},[el("table",{},[el("thead",{},[el("tr",{},[el("th",{text:"Línea"}),el("th",{class:"r",text:"Acaba "+nomMes(m).split(" ")[0]}),el("th",{class:"r",text:"Gasto "+nomMes(sig).split(" ")[0]}),el("th",{class:"r",text:"Colchón"}),el("th",{class:"r",text:"Del externo"}),el("th",{class:"r",text:"Camiones"})])]),
       el("tbody",{},filas)])]),
     el("div",{class:"bd",style:"display:flex;flex-direction:column;gap:10px"},(cortos.length?[el("div",{class:"banner w",text:"Con el plan de "+nomMes(m).split(" ")[0]+", "+cortos.map(x=>etiqLinea(x.k)+" acaba con "+fmt(Math.round(x.finPlan))+" f").join(" y ")+" (por debajo del mínimo). El pedido de "+nomMes(sig).split(" ")[0]+" ya cubre ese hueco desde el día 1."})]:[]).concat(resumen).concat([
       el("p",{class:"hint",text:"Acaba = fardos en fábrica a fin de mes con el plan actual. Gasto = consumo previsto con las máquinas de ahora y los días de trabajo de "+nomMes(sig)+" (marca sus fiestas cambiando el mes de arriba). Colchón = mínimo + 2 días de gasto, para aguantar hasta el primer camión del mes siguiente. Si piensas traer BP del externo, pon los fardos y se descuentan. El reparto por proveedor sigue la proporción de los contratados de este mes."}),
+      reparteSig,
       el("button",{type:"button",class:"btn sec",text:"Pasar a camiones contratados de "+nomMes(sig),onclick:pasar})]))]);
 }
 const minimoDe=k=>((cfg.minimos||{})[k]||{}).fardosNave||0;

@@ -985,6 +985,30 @@ test('Idea de reparto: los contratados sin día salen punteados (lunes a jueves,
   expect(err).toEqual([]);
 });
 
+test('Pedido del mes siguiente: dice cuántos camiones y cómo los repartiría (sin guardar nada)', async ({ page }) => {
+  const err = await vigila(page);
+  await page.clock.setFixedTime(new Date('2026-11-05T10:00:00+01:00'));
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(async () => { const app = Object.assign({}, __D.cfg.app); app.proveedores = ['Bepesa', 'GRUPAL ART'];
+    app.plan = { '2026-11': { camiones: [{ p: 'Bepesa', m: 'L-2630', n: 4 }, { p: 'GRUPAL ART', m: 'L-2630', n: 1 }], consumo: { 'Nave 1|L-2630': 6, 'Nave 2|L-2630': 4 }, entradas: [] } };
+    await db.doc('cfg/app').set(app); }); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Plan').click()); await page.waitForTimeout(300);
+  await page.locator('.stk-t', { hasText: 'Pedido para' }).first().click(); await page.waitForTimeout(400);
+  const card = page.locator('.card', { hasText: 'Pedido para diciembre' });
+  await expect(card).toContainText('Cómo los repartiría en diciembre');
+  const tot = +(await card.locator('.calc b').first().textContent()).match(/\d+/)[0];
+  const filas = await card.locator('table.rep-sig tbody tr').evaluateAll(tr => tr.map(r => [...r.cells].map(c => c.textContent)));
+  expect(filas).toHaveLength(tot); // todos los camiones del pedido
+  for (const [dia, nave, prov] of filas) {
+    expect(dia).toMatch(/^(lun|mar|mié|jue) \d\d\/12$/); // de lunes a jueves, en diciembre
+    if (prov === 'GRUPAL ART') expect(nave).toContain('Nave 2');
+  }
+  // no se ha guardado nada para diciembre
+  expect(await page.evaluate(() => window.__D.cfg.app.plan['2026-12'])).toBeUndefined();
+  expect(err).toEqual([]);
+});
+
 test('Horneros: semana con rotación, cambio de un día y consultas por hornero', async ({ page }) => {
   const err = await vigila(page);
   await page.addInitScript(() => { const rows = [{ col: 'alm_cat', id: 'app', data: { maquinas: [{ id: 'm1', cod: 'F25' }], articulos: [{ id: 't1', fam: 'horno', desc: 'Tolva de hierro' }] } },
