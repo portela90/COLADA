@@ -46,15 +46,23 @@ function leerHoraCu(t){t=String(t||"").trim();if(!t)return null;let h,mi;
 /* máquina: «22», «f22», «F-22» → F22 (tiene que estar en la lista de máquinas de alguna nave) */
 function leerMaqCu(t){let s=String(t||"").toUpperCase().replace(/[\s\-_.]/g,"");if(!s)return null;if(/^\d+$/.test(s))s="F"+s;
   return NAVES.some(n=>(MAQ[n]||[]).includes(s))?s:null;}
+/* 1/12/2026: una cuchara puede ir a varias máquinas (de la misma nave) y los horneros las ponen en una sola línea:
+   «22 25», «22, 25», «22+25», «22/25», «22-25», «F-27/32». Devuelve {ms:[máquinas], mal:[lo que no se entiende]} */
+function leerMaqsCu(t){const ms=[],mal=[];String(t||"").split(/[\s,+\/;&]+/).filter(Boolean).forEach(tk=>{
+    const m=leerMaqCu(tk);if(m){if(!ms.includes(m))ms.push(m);return;}
+    const pz=tk.split("-").filter(Boolean),L=pz.map(leerMaqCu);/* «22-25»: dos máquinas */
+    if(pz.length>1&&L.every(Boolean))L.forEach(x=>{if(!ms.includes(x))ms.push(x);});else mal.push(tk);});
+  return{ms,mal};}
 /* una línea escrita → la carga que sale (o qué le falta) */
-function cargaDeLinea(x,base){const o={f:leerFechaCu(x.f,base),h:leerHoraCu(x.h),mq:leerMaqCu(x.mq),cu:kgCobre(x.cu),al:x.al===""||x.al==null?null:numES(x.al),op:String(x.op||"").trim()};
+function cargaDeLinea(x,base){const M=leerMaqsCu(x.mq);const o={f:leerFechaCu(x.f,base),h:leerHoraCu(x.h),ms:M.ms,mq:M.mal.length||!M.ms.length?null:M.ms.join("+"),cu:kgCobre(x.cu),al:x.al===""||x.al==null?null:numES(x.al),op:String(x.op||"").trim()};
   const mal=[];
   if(!o.f)mal.push(x.f?"fecha":"falta la fecha");else if(o.f>hoy())mal.push("la fecha aún no ha llegado");
   if(!o.h)mal.push(x.h?"hora":"falta la hora");
-  if(!o.mq)mal.push(x.mq?"no conozco la máquina «"+x.mq+"»":"falta la máquina");
+  if(M.mal.length)mal.push("no conozco la máquina «"+M.mal.join(" ")+"»");else if(!M.ms.length)mal.push("falta la máquina");
+  else if(new Set(M.ms.map(naveDeMaq)).size>1)mal.push("son de naves distintas ("+M.ms.map(m=>m+" "+naveDeMaq(m)).join(", ")+"): una cuchara va a una sola nave");
   if(!(o.cu>0))mal.push(x.cu?"kilos de cobre":"faltan los kilos de cobre");else if(o.cu>60)mal.push(kg3(o.cu)+" kg de cobre en una carga es mucho");
   if(o.al!=null&&!(o.al>0))mal.push("kilos de aluminio");
-  o.mal=mal;o.ok=!mal.length;if(o.ok){o.R=relevoCobre(o.f,o.h);o.nv=naveDeMaq(o.mq);}
+  o.mal=mal;o.ok=!mal.length;if(o.ok){o.R=relevoCobre(o.f,o.h);o.nv=naveDeMaq(o.ms[0]);}
   /* ¿ya está apuntada? (misma fecha, hora, máquina y kilos) */
   if(o.ok)o.ya=cargasCobre().some(r=>r.cg.f===o.f&&r.cg.h===o.h&&r.cg.mq===o.mq&&Math.abs(-r.kg-o.cu)<0.0005);
   return o;}
@@ -81,7 +89,7 @@ function vHojaCobre(){const H=hojaCu();
       if(!o.ok){mal++;st.classList.add("mal");st.textContent="Falta o no se entiende: "+o.mal.join(", ");return;}
       if(o.ya){ya++;st.classList.add("ya");st.textContent="Ya está apuntada: no se vuelve a guardar";return;}
       n++;const k=o.R.f+"|"+o.R.u+"|"+o.nv;T[k]=(T[k]||0)+o.cu;
-      st.classList.add("ok");st.textContent=fechaCuTxt(o.f)+(o.h?" "+o.h:"")+" → "+o.R.u+" del "+dmy(o.R.f)+" · "+o.nv+(o.al?" · "+(Math.round(o.cu/o.al*10000)/100).toLocaleString("es-ES")+" % de cobre":"");});
+      st.classList.add("ok");st.textContent=fechaCuTxt(o.f)+(o.h?" "+o.h:"")+" → "+o.R.u+" del "+dmy(o.R.f)+" · "+o.nv+(o.ms.length>1?" · "+o.ms.join(" + "):"")+(o.al?" · "+(Math.round(o.cu/o.al*10000)/100).toLocaleString("es-ES")+" % de cobre":"");});
     resumen.textContent="";const ks=Object.keys(T).sort((a,b)=>{const[fa,ua]=a.split("|"),[fb,ub]=b.split("|");return (fa+TURNOS.indexOf(ua)).localeCompare(fb+TURNOS.indexOf(ub));});
     if(ks.length)resumen.appendChild(el("div",{class:"cb-res"},[el("b",{text:"Lo que se va a guardar"})].concat(ks.map(k=>{const[f,u,nv]=k.split("|");
       return el("div",{class:"cb-res-l"},[el("span",{text:u+" del "+dmy(f)+" · "+nv}),el("b",{class:"num",text:kg3(T[k])+" kg"})]);}))));
@@ -104,7 +112,7 @@ function vHojaCobre(){const H=hojaCu();
     if(i===H.L.length-1){H.L.push(lineaNuevaCu(H.L[i]));guardaHojaCu();pintaFilas("cb-h-"+(i+1));}else{const n=$("cb-op-"+(i+1));if(n)n.focus();}};
   go.onclick=async()=>{const R=refresca();if(!R.n||R.mal)return;
     const recs=[],Tt={};H.L.forEach((x,i)=>{if(!x.h&&!x.cu&&!x.al)return;const o=cargaDeLinea(x,base(i));if(!o.ok||o.ya)return;
-      const nota="Hoja del cobre: "+o.h+" · "+o.mq+(o.op?" · operario "+o.op:"")+(o.al>0?" · "+fmt(o.al)+" kg de aluminio":"");
+      const nota="Hoja del cobre: "+o.h+" · "+o.ms.join(" + ")+(o.op?" · operario "+o.op:"")+(o.al>0?" · "+fmt(o.al)+" kg de aluminio":"");
       const r={i:uid("m"),t:"G",f:o.R.f,u:o.R.u,kg:-Math.round(o.cu*1000)/1000,nv:o.nv,n:nota,cg:{f:o.f,h:o.h,mq:o.mq}};
       if(o.op)r.cg.op=o.op;if(o.al>0)r.cg.al=o.al;recs.push(r);const k=dmy(o.R.f)+" · "+o.R.u.toLowerCase()+" · "+o.nv;Tt[k]=(Tt[k]||0)+o.cu;});
     if(!(await confirmar("Se guardan "+recs.length+" carga"+(recs.length===1?"":"s")+" de cobre:\n\n"+Object.keys(Tt).map(k=>k+": "+kg3(Tt[k])+" kg").join("\n")+(R.ya?"\n\n"+R.ya+" línea"+(R.ya===1?"":"s")+" ya estaba"+(R.ya===1?"":"n")+" apuntada"+(R.ya===1?"":"s")+" y no se vuelve"+(R.ya===1?"":"n")+" a guardar.":""),{titulo:"Guardar la hoja del cobre",ok:"Guardar"})))return;
@@ -120,7 +128,7 @@ function vHojaCobre(){const H=hojaCu();
     draft.hojaCu={L:[lineaNuevaCu(H.L[H.L.length-1])]};draft.hojaCu.L[0].f="";guardaHojaCu();render();}});
   const form=el("div",{class:"card"},[el("div",{class:"hd"},[el("span",{class:"tagm",style:"background:var(--cobre)"}),el("h2",{text:"Pasar la hoja del cobre"})]),el("div",{class:"bd"},[
     el("p",{style:"margin:0 0 6px;color:var(--mut);font-size:14px",text:"Copia las líneas como están en la hoja. Cada línea nueva ya trae el operario, la fecha y la máquina de la anterior: cambia solo lo que cambie. Con «Siguiente» del teclado pasas de casilla y al final de la línea se abre otra."}),
-    el("p",{class:"cb-ayuda",text:"Fecha: 27 (solo el día) o 27.11 (día y mes; con punto o coma, o 2711) · Hora: 11, 1100 o 7.10 · Máquina: 22 (= F22) · Cobre: 3,370 o 3.370"}),
+    el("p",{class:"cb-ayuda",text:"Fecha: 27 (solo el día) o 27.11 (día y mes; con punto o coma, o 2711) · Hora: 11, 1100 o 7.10 · Máquina: 22 (= F22; la nave sale de la máquina) o varias: 22 25 28 · Cobre: 3,370 o 3.370"}),
     filas,
     el("div",{class:"row",style:"margin-top:8px"},[el("button",{type:"button",class:"btn sec",text:"＋ Otra línea",onclick:()=>{const i=H.L.length;H.L.push(lineaNuevaCu(H.L[i-1]));guardaHojaCu();pintaFilas("cb-h-"+i);}}),vaciar]),
     resumen,go])]);
@@ -148,9 +156,9 @@ function cardCargasCobre(f){
       /* una línea por carga, como en la hoja: hora · máquina · operario · aluminio y, a la derecha, el cobre */
       el("div",{style:"display:grid;gap:6px;margin-top:8px"},g.L.map(r=>el("div",{class:"cb-linea"},[
         el("b",{class:"num",style:"min-width:44px",text:r.cg.h||""}),
-        el("span",{style:"flex:1;min-width:0;overflow-wrap:anywhere"},[el("b",{text:r.cg.mq||""}),el("small",{style:"display:block;color:var(--mut)",text:[r.cg.op?"Operario "+r.cg.op:null,r.cg.al?fmt(r.cg.al)+" kg de aluminio":null].filter(Boolean).join(" · ")})]),
+        el("span",{style:"flex:1;min-width:0;overflow-wrap:anywhere"},[el("b",{text:String(r.cg.mq||"").split("+").join(" + ")}),el("small",{style:"display:block;color:var(--mut)",text:[r.cg.op?"Operario "+r.cg.op:null,r.cg.al?fmt(r.cg.al)+" kg de aluminio":null].filter(Boolean).join(" · ")})]),
         el("b",{class:"num",style:"white-space:nowrap",text:kg3(-r.kg)+" kg"}),
         el("button",{class:"btn sec",type:"button",style:"font-size:13px;padding:4px 9px;flex:none","aria-label":"Borrar la carga de las "+(r.cg.h||""),text:"Borrar",onclick:async()=>{
-            if(!(await confirmar("¿Borrar la carga de las "+(r.cg.h||"")+" en la "+(r.cg.mq||"")+" ("+kg3(-r.kg)+" kg de cobre)?",{titulo:"Borrar carga",ok:"Borrar"})))return;
+            if(!(await confirmar("¿Borrar la carga de las "+(r.cg.h||"")+" en "+String(r.cg.mq||"").split("+").join(" + ")+" ("+kg3(-r.kg)+" kg de cobre)?",{titulo:"Borrar carga",ok:"Borrar"})))return;
             try{await delMov(r.i,r.f);toast("Carga borrada");render();}catch(e){toast(e&&e.message?e.message:"No se pudo borrar");}}})])))]));});
   return box;}

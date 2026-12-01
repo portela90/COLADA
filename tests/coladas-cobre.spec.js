@@ -93,6 +93,19 @@ test('fechas y horas como se escriben en la hoja', async ({ page }) => {
   expect(await prueba('1', '11')).toMatch(/^jue 01\/10 11:00/);
 });
 
+test('una cuchara para varias máquinas de la misma nave en una sola línea', async ({ page }) => {
+  await vigila(page);
+  await abrirHoja(page);
+  const prueba = async mq => { await page.locator('#cb-f-0').fill('30'); await page.locator('#cb-h-0').fill('11'); await page.locator('#cb-mq-0').fill(mq); await page.locator('#cb-cu-0').fill('6,5'); return page.locator('.cb-est').first().textContent(); };
+  expect(await prueba('22 25 28')).toBe('vie 30/10 11:00 → Mañana del 30/10 · Nave 1 · F22 + F25 + F28');
+  expect(await prueba('22,25')).toMatch(/· Nave 1 · F22 \+ F25$/);
+  expect(await prueba('F-27/32')).toMatch(/· Nave 1 · F27 \+ F32$/);
+  expect(await prueba('22 55')).toMatch(/son de naves distintas/);
+  expect(await prueba('22 99')).toMatch(/no conozco la máquina «99»/);
+  await prueba('22 25');
+  await expect(page.locator('.cb-res')).toContainText('6,500 kg');
+});
+
 test('cambio de mes: después de una línea del 30/09, «1» es el 1/10 (no el 1/09)', async ({ page }) => {
   await vigila(page);
   await abrirHoja(page);
