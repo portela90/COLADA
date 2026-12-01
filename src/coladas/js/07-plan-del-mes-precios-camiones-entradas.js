@@ -138,99 +138,22 @@ function vPlan0(){
     vTot+=v;vPorNave[l.nave]=(vPorNave[l.nave]||0)+v;if(l.donde==="externo")vExt+=v;else vNave+=v;});
   const sinPrecio=lotes.filter(l=>{const s=S[l.id];return s&&s.kg>0&&!precioLote(l);});
 
-  /* --- camiones contratados --- */
-  const cams=PL.camiones,totCam=cams.reduce((a,c)=>a+(c.n||0),0);
-  const totEur=cams.reduce((a,c)=>a+(c.n||0)*(KG_CAM/1000)*precioDe(m,c.p,c.m).v,0);
-  const filasC=cams.map((c,idx)=>el("tr",{},[
-    el("td",{},[el("span",{class:"tagm",style:"background:"+(MAT[c.m]?MAT[c.m].col:"var(--mut)")}),document.createTextNode(c.p||"—"),
-      el("div",{class:"sub",text:MAT[c.m]?MAT[c.m].nom:c.m})]),
-    el("td",{},[el("input",{class:"num",type:"text",min:"0",step:"1",inputmode:"numeric",style:"font-size:15px;padding:7px 9px",value:c.n||0,
-      onchange:async e=>{const v=parseInt(e.target.value,10);const nc=cams.slice();nc[idx]=Object.assign({},c,{n:isNaN(v)?0:v});
-        try{await setPlan({camiones:nc});}catch(err){toast("No se pudo guardar");}}})]),
-    el("td",{},[el("select",{"aria-label":"Dónde descarga "+(c.p||""),style:"font-size:14px;padding:6px 8px",onchange:async e=>{const P=Object.assign({},PROV_NAVE0,cfg.provNave||{});P[c.p]=e.target.value;cfg.provNave=P;
-        try{await saveCfg();toast(e.target.value?c.p+": solo descarga en "+e.target.value:c.p+": descarga en cualquier nave");render();}catch(err){toast("No se pudo guardar");}}},
-      [["","Cualquier nave"]].concat(NAVES.map(n=>[n,"Solo "+n])).map(([v,t])=>{const o=el("option",{value:v,text:t});if(naveProv(c.p)===v)o.selected=true;return o;}))]),
-    el("td",{class:"r num",text:fmt((c.n||0)*KG_CAM/1000)+" Ton"}),
-    el("td",{class:"r num",text:eur((c.n||0)*(KG_CAM/1000)*precioDe(m,c.p,c.m).v)}),
-    el("td",{class:"r"},[el("button",{class:"btn sec",type:"button",style:"font-size:13px;padding:5px 10px",text:"Quitar",onclick:async()=>{
-      try{await setPlan({camiones:cams.filter((_,i)=>i!==idx)});toast("Quitado");}catch(err){toast("No se pudo");}}})])
-  ]));
-  const nc=draft.plan;
-  const addCam=el("form",{onsubmit:async e=>{e.preventDefault();if(!nc.p||!nc.m||!(parseInt(nc.n,10)>0))return;
-    try{await setPlan({camiones:cams.concat([{p:nc.p,m:nc.m,n:parseInt(nc.n,10)}])});draft.plan={p:nc.p,m:nc.m,n:""};toast("Añadido");render();}catch(err){toast("No se pudo guardar");}}},[
-    el("div",{class:"row"},[
-      el("label",{text:"Proveedor"},[el("select",{id:"pc-p",onchange:e=>{nc.p=e.target.value;render();}},
-        [el("option",{value:"",text:"—"})].concat(provs.map(p=>{const o=el("option",{value:p,text:p});if(nc.p===p)o.selected=true;return o;})))]),
-      el("label",{text:"Aleación"},[el("select",{id:"pc-m",onchange:e=>{nc.m=e.target.value;render();}},
-        [el("option",{value:"",text:"—"})].concat(Object.keys(MAT).map(k=>{const o=el("option",{value:k,text:MAT[k].nom});if(nc.m===k)o.selected=true;return o;})))]),
-      el("label",{text:"Camiones"},[el("input",{id:"pc-n",class:"num",type:"text",min:"1",step:"1",inputmode:"numeric",value:nc.n||"",oninput:e=>{nc.n=e.target.value;render();}})])
-    ]),
-    el("button",{class:"btn sec",type:"submit",text:"Añadir al plan",disabled:(nc.p&&nc.m&&parseInt(nc.n,10)>0)?null:"disabled"})
-  ]);
+  /* --- camiones contratados (se ven y se cambian en el «Calendario de camiones») --- */
+  const cams=PL.camiones;
 
   /* --- entradas previstas: camiones colocados en el calendario y traídas del externo --- */
   const ents=PL.entradas.slice().sort((a,b)=>(a.f||"").localeCompare(b.f||""));
-  const colocados=ents.filter(x=>x.o!=="B").length;
-  const MC=mediaCamion("L-2630"),faDef=String(Math.round(MC.fa));const ne=draft.ent2;if(!ne.fa)ne.fa=faDef;if(!ne.o)ne.o="C";
+  const MC=mediaCamion("L-2630");
   const bpPlan={};ents.forEach(x=>{if(x.o==="B"&&x.k)bpPlan[x.k]=(bpPlan[x.k]||0)+x.fa;});
   const faExt=k=>{const[n,mm]=k.split("|");return B[key(n,mm)].faE;};
   /* El material del almacén externo ya está facturado a su nave: un BP sólo
      puede entrar en esa nave. Los camiones del proveedor sí se pueden desviar. */
   const lineasBP=LINEAS.filter(([n,mm])=>B[key(n,mm)].faE>0).map(([n,mm])=>key(n,mm));
-  const opcDestino=(o,actual,p)=>{
-    if(o==="B"){const ks=lineasBP.slice();if(actual&&ks.indexOf(actual)<0)ks.push(actual);
-      return ks.map(k=>{const op=el("option",{value:k,text:etiqLinea(k)});if(actual===k)op.selected=true;return op;});}
-    return [el("option",{value:"",text:"Por decidir"})].concat(LINEAS.map(([n,mm])=>{const k=key(n,mm);
-      const no=p&&!permiteNave(p,k);const op=el("option",{value:k,text:etiqLinea(k)+(no?" (no permitido para "+p+")":""),disabled:no&&actual!==k?"disabled":null});if(actual===k)op.selected=true;return op;}));};
-  const addEnt=el("form",{onsubmit:async e=>{e.preventDefault();
-    const fa=parseInt(ne.fa,10);if(!ne.f||!(fa>0))return;
-    try{await setPlan({entradas:ents.concat([{f:ne.f,k:ne.k||"",fa:fa,o:ne.o}])});
-      draft.ent2={f:ne.f,k:ne.k,fa:faDef,o:ne.o};toast("Añadida");render();}catch(err){toast("No se pudo guardar");}}},[
-    el("div",{class:"row"},[
-      el("label",{text:"Día"},[el("input",{id:"pe-f",type:"date",value:ne.f||"",onchange:e=>{ne.f=e.target.value;render();}})]),
-      el("label",{text:"Destino"},[el("select",{id:"pe-k",onchange:e=>{ne.k=e.target.value;render();}},opcDestino(ne.o,ne.k))]),
-      el("label",{text:"Fardos"},[el("input",{id:"pe-fa",class:"num",type:"text",min:"1",step:"1",inputmode:"numeric",value:ne.fa,oninput:e=>{ne.fa=e.target.value;render();}})])
-    ]),
-    el("label",{text:"De dónde viene"},[el("div",{class:"seg"},[["C","Camión del proveedor"],["B","Del almacén externo (BP)"]].map(([v,t])=>
-      el("button",{type:"button","aria-pressed":String(ne.o===v),text:t,onclick:()=>{ne.o=v;if(v==="B"&&(!ne.k||lineasBP.indexOf(ne.k)<0))ne.k=lineasBP[0]||"";render();}})))]),
-    ne.o==="B"?(lineasBP.length?el("p",{class:"hint",text:"El material del externo ya está facturado a su nave, así que sólo puede entrar ahí. Disponibles ahora: "+lineasBP.map(k=>etiqLinea(k)+" "+fmt(faExt(k))+" f").join(" · ")+"."}):el("div",{class:"banner w",text:"No hay nada en el almacén externo que traer."})):null,
-    (ne.o==="B"&&ne.k&&parseInt(ne.fa,10)>0&&(bpPlan[ne.k]||0)+parseInt(ne.fa,10)>faExt(ne.k))?
-      el("div",{class:"banner b",text:"Te pasas: en el externo hay "+fmt(faExt(ne.k))+" fardos de "+etiqLinea(ne.k)+" y con esta llevarías "+fmt((bpPlan[ne.k]||0)+parseInt(ne.fa,10))+" planificados."}):null,
-    el("button",{class:"btn sec",type:"submit",text:"Añadir al calendario",disabled:(ne.f&&parseInt(ne.fa,10)>0&&(ne.o!=="B"||ne.k))?null:"disabled"})
-  ]);
   /* qué línea aguanta menos: es donde conviene meter un camión que esté por decidir */
   const PM=primerEvMaq()?prevision():null,base=k=>PM&&PM.lineas[k]?Math.round(PM.lineas[k].dia*10)/10:B[k].medio;
   const urgencia=LINEAS.map(([n,mm])=>{const k=key(n,mm),c=(PL.consumo[k]!=null?PL.consumo[k]:base(k));
       return{k,dias:c>0?Math.round(B[k].faN/c):null};})
     .filter(x=>x.dias!=null).sort((a,b)=>a.dias-b.dias);
-  const sinAsignar=ents.filter(x=>!x.k).length;
-  const filasE=ents.map((x,idx)=>el("tr",{},[
-    el("td",{class:"num",text:dmy(x.f)}),
-    el("td",{},[el("select",{style:"font-size:14px;padding:6px 8px",onchange:async e=>{
-        if(x.o!=="B"&&x.p&&!permiteNave(x.p,e.target.value)){e.target.value=x.k||"";avisoNave(x.p);return;}
-        const ne2=ents.slice();ne2[idx]=Object.assign({},x,{k:e.target.value});
-        try{await setPlan({entradas:ne2});toast(e.target.value?"Movida a "+etiqLinea(e.target.value):"Queda sin asignar");}catch(err){toast("No se pudo guardar");}}},
-      opcDestino(x.o,x.k,x.o!=="B"?x.p:null)),
-      x.o==="B"?el("div",{class:"sub",text:"fijo: ya facturado a esa nave"}):null]),
-    el("td",{},[x.o==="B"?el("span",{class:"pill warn",text:"BP externo"}):el("span",{class:"pill "+(x.extra?"bad":"ok"),text:x.extra?"Camión extra":"Camión"}),x.p?el("div",{class:"sub",text:x.p}):null]),
-    el("td",{class:"r"},x.rec?[el("span",{class:"num",text:"+"+fmt(x.fa)})]:[
-      el("input",{class:"num",type:"text",inputmode:"numeric","aria-label":"Fardos previstos",value:String(x.fa),style:"width:64px;font-size:14px;padding:5px 7px;text-align:right",
-        onchange:async e=>{const v=parseInt(e.target.value,10);if(!(v>0)){e.target.value=x.fa;return;}const ne2=ents.slice();ne2[idx]=Object.assign({},x,{fa:v});
-          try{await setPlan({entradas:ne2});toast("Fardos cambiados");}catch(err){toast("No se pudo guardar");}}}),
-      (()=>{const mm=x.k?x.k.split("|")[1]:"L-2630",mc=mediaCamion(mm);return (x.o!=="B"&&mc.n&&Math.abs(x.fa-mc.fa)>=2)?el("div",{class:"sub",text:"media real "+Math.round(mc.fa)+" f"}):null;})()]),
-    el("td",{class:"r acc"},[
-      x.rec?el("span",{},[el("span",{class:"pill ok",text:x.o==="B"?(x.rec.parte?"Traído "+(x.rec.f?dmy(x.rec.f):""):"Traído"):"Recibido"+(x.rec.f?" "+dmy(x.rec.f):"")}),
-          (x.rec.k&&x.k&&x.rec.k!==x.k)?el("div",{class:"sub",text:"desviado a "+etiqLinea(x.rec.k)}):null]):
-        el("span",{},[x.f<hoy()?el("span",{class:"pill bad",style:"margin-right:6px",text:"Retrasado"}):null,
-          x.o==="B"?el("button",{class:"btn sec",type:"button",style:"font-size:13px;padding:5px 10px",text:"Traído",onclick:async()=>{
-              if(!(await confirmar("¿Marcar como traído el BP del "+dmy(x.f)+"?\n\nEl traslado de fardos se hace en Lotes → «Traer a nave». Esto sólo lo quita de la previsión.",{titulo:"BP traído",ok:"Marcar"})))return;
-              try{await marcarPlan(Object.assign({mes:m},x),{f:hoy()});toast("Marcado como traído");}catch(err){toast("No se pudo");}}}):null,
-          x.o==="B"?el("button",{class:"btn",type:"button",style:"font-size:13px;padding:5px 10px;margin-left:6px",text:"Traído en parte",onclick:()=>bpEnParte(x,m)}):
-            el("button",{class:"btn",type:"button",style:"font-size:13px;padding:5px 10px",text:"Ha llegado",onclick:()=>llegaCamion(Object.assign({mes:m},x))})]),
-      el("button",{class:"btn sec",type:"button",style:"font-size:13px;padding:5px 10px",text:"Quitar",onclick:async()=>{
-      try{await setPlan({entradas:ents.filter((_,i)=>i!==idx)});toast("Quitada");}catch(err){toast("No se pudo");}}})])
-  ]));
-
   /* --- consumo previsto por línea --- */
   const cons={};LINEAS.forEach(([n,mm])=>{const k=key(n,mm);
     cons[k]=PL.consumo[k]!=null?PL.consumo[k]:base(k);});
@@ -260,7 +183,7 @@ function vPlan0(){
 
   return [
     el("div",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Plan del mes"}),el("div",{style:"margin-left:auto;min-width:175px"},[selMes])])]),
-    calCamionesCard({m,ents,cons,SIp,B,cams}),
+    calCamionesCard({m,ents,cons,SIp,B,cams,urgencia,lineasBP,bpPlan,faExt,MC}),
     calendarioCard(m),
     el("div",{class:"banner",style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[el("span",{style:"flex:1",text:"Los precios del aluminio por proveedor se meten en la pestaña Precios."}),
       el("button",{type:"button",class:"btn sec peq",text:"Ir a Precios",onclick:()=>{tab="precios";precMes=m;try{localStorage.setItem("colada.tab",tab);}catch(e){}tabsUI();render();}})]),
@@ -272,26 +195,8 @@ function vPlan0(){
                  el("tr",{},[el("td",{class:"sub",text:"En el almacén externo"}),el("td",{class:"r num sub",text:eur(vExt)})])]))])]),
       sinPrecio.length?el("div",{class:"bd"},[el("div",{class:"banner w",text:sinPrecio.length+" colada(s) sin precio este mes: "+sinPrecio.slice(0,4).map(l=>l.nombre+(l.proveedor?" ("+l.proveedor+")":" (sin proveedor)")).join(", ")+(sinPrecio.length>4?"…":"")+". No suman al valor."})]):null
     ]),
-    el("div",{class:"card"},[
-      el("div",{class:"hd"},[el("h2",{text:"Camiones contratados"}),el("span",{class:"num",style:"margin-left:auto",text:totCam+" camiones · "+fmt(totCam*KG_CAM/1000)+" Ton · "+eur(totEur)})]),
-      cams.length?el("div",{class:"tw"},[el("table",{},[
-        el("thead",{},[el("tr",{},[el("th",{text:"Proveedor"}),el("th",{text:"Camiones"}),el("th",{text:"Descarga en"}),el("th",{class:"r",text:"Toneladas"}),el("th",{class:"r",text:"Importe"}),el("th",{})])]),
-        el("tbody",{},filasC)])]):el("div",{class:"empty",text:"Todavía no has metido el plan de este mes."}),
-      el("div",{class:"bd"},[addCam])
-    ]),
-    el("div",{class:"card"},[
-      el("div",{class:"hd"},[el("h2",{text:"Calendario de entradas"}),
-        el("span",{class:"sub",style:"margin-left:auto",text:colocados+" de "+totCam+" camiones colocados"+(sinAsignar?" · "+sinAsignar+" por decidir":"")})]),
-      el("div",{class:"bd",style:"display:flex;gap:8px;flex-wrap:wrap;padding-bottom:0"},[
-        el("button",{type:"button",class:"btn",text:"Completar plan automáticamente",onclick:()=>verPropuesta(m,cons,B,false)}),
-        el("button",{type:"button",class:"btn sec",text:"Rehacer desde mañana",onclick:()=>verPropuesta(m,cons,B,true)})]),
-      ents.length?el("div",{class:"tw"},[el("table",{class:"plan-ent"},[
-        el("thead",{},[el("tr",{},[el("th",{text:"Día"}),el("th",{text:"Destino"}),el("th",{text:"Origen"}),el("th",{class:"r",text:"Fardos"}),el("th",{})])]),
-        el("tbody",{},filasE)])]):el("div",{class:"empty",text:"Sin entradas colocadas. La proyección sólo restará consumo."}),
-      urgencia.length?el("div",{class:"bd"},[el("div",{class:"banner "+(urgencia[0].dias<=5?"b":"w"),
-        text:(sinAsignar?"Tienes "+sinAsignar+" llegada(s) por decidir. ":"")+"La que antes se queda corta es "+etiqLinea(urgencia[0].k)+": "+urgencia[0].dias+" día"+(urgencia[0].dias===1?"":"s")+" de material en fábrica"+(urgencia[1]?", seguida de "+etiqLinea(urgencia[1].k)+" con "+urgencia[1].dias:"")+"."})]):null,
-      el("div",{class:"bd"},[addEnt,el("p",{class:"hint",text:(MC.n?"Un camión trae de media "+(Math.round(MC.fa*10)/10).toLocaleString("es-ES")+" fardos ("+fmt(MC.kg)+" kg), según los "+MC.n+" camiones registrados; se afina con cada entrada.":"Un camión son "+FA_CAM+" fardos de media ("+fmt(KG_CAM)+" kg).")+" Puedes dejar el destino en «Por decidir» y asignarlo el día que llegue: hasta entonces no cuenta en ninguna proyección. Marca «Del almacén externo» los días que en el planning ponga BP."})])
-    ]),
+    /* «Camiones contratados» y «Calendario de entradas» están ahora dentro del «Calendario de camiones» (1/12/2026):
+       eran tres pantallas para los mismos camiones */
     el("div",{class:"card"},[
       el("div",{class:"hd"},[el("h2",{text:"Consumo previsto por día"})]),
       el("div",{class:"tw"},[el("table",{},[el("thead",{},[el("tr",{},[el("th",{text:"Línea"}),el("th",{text:"Fardos/día"}),el("th",{class:"r",text:"Real medido"})])]),el("tbody",{},filasCon)])]),

@@ -874,7 +874,7 @@ test('Proveedor que solo descarga en una nave: GRUPAL ART solo en Nave 2 (aviso 
   await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Plan').click()); await page.waitForTimeout(300);
   await page.locator('.stk-t', { hasText: 'Calendario de camiones' }).first().click(); await page.waitForTimeout(400);
   const card = page.locator('.card', { hasText: 'Calendario de camiones' });
-  await expect(card.locator('.banner.b')).toContainText('GRUPAL ART solo descarga en Nave 2');
+  await expect(card.locator('.banner.b', { hasText: 'GRUPAL ART' })).toContainText('GRUPAL ART solo descarga en Nave 2');
   await expect(card.locator('.cc-chip.mal')).toHaveCount(1);
   // intentar pasar el de Nave 2 a Nave 1: no deja y avisa
   const d10 = card.locator('.cc-d', { has: page.locator('.cc-dn', { hasText: /^10$/ }) });
@@ -886,9 +886,64 @@ test('Proveedor que solo descarga en una nave: GRUPAL ART solo en Nave 2 (aviso 
   // corregir el mal puesto: a Nave 2
   await card.locator('.cc-chip.mal').click(); await page.locator('#cm-k').selectOption('Nave 2|L-2630'); await page.locator('#cm-ok').click(); await page.waitForTimeout(400);
   await expect(page.locator('.cc-chip.mal')).toHaveCount(0);
-  // en Camiones contratados sale «Solo Nave 2»
-  await page.locator('.stk-t', { hasText: 'Camiones contratados' }).first().click(); await page.waitForTimeout(300);
-  await expect(page.locator('select[aria-label="Dónde descarga GRUPAL ART"]')).toHaveValue('Nave 2');
+  // en «Camiones del mes por proveedor» (dentro del calendario) sale «Solo Nave 2»
+  await expect(card.locator('select[aria-label="Dónde descarga GRUPAL ART"]')).toHaveValue('Nave 2');
+  expect(err).toEqual([]);
+});
+
+test('Una sola pantalla de camiones: contratados, sin día, nave por decidir y traídas del externo dentro del calendario', async ({ page }) => {
+  const err = await vigila(page);
+  await page.clock.setFixedTime(new Date('2026-11-05T10:00:00+01:00'));
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(async () => { const app = Object.assign({}, __D.cfg.app); app.proveedores = ['Bepesa', 'Estrella'];
+    app.plan = { '2026-11': { camiones: [{ p: 'Bepesa', m: 'L-2630', n: 3 }], consumo: { 'Nave 1|L-2630': 2 },
+      entradas: [{ f: '2026-11-09', k: 'Nave 1|L-2630', fa: 37, o: 'C', p: 'Bepesa' }, { f: '2026-11-11', k: '', fa: 37, o: 'C', p: 'Bepesa' },
+        { f: '2026-11-12', k: 'Nave 1|L-2630', fa: 10, o: 'B' }] } };
+    await db.doc('cfg/app').set(app); }); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Plan').click()); await page.waitForTimeout(300);
+  // ya no están las otras dos pantallas
+  await expect(page.locator('.stk-t', { hasText: 'Camiones contratados' })).toHaveCount(0);
+  await expect(page.locator('.stk-t', { hasText: 'Calendario de entradas' })).toHaveCount(0);
+  await page.locator('.stk-t', { hasText: 'Calendario de camiones' }).first().click(); await page.waitForTimeout(400);
+  const card = page.locator('.card', { hasText: 'Calendario de camiones' });
+  await expect(card.getByRole('button', { name: 'Completar plan automáticamente' })).toBeVisible();
+  // resumen por proveedor: 3 contratados, 1 en el calendario (el del 11 aún no tiene nave ni aleación), 2 sin día
+  const fila = card.locator('tr', { hasText: 'Bepesa' });
+  await expect(fila.locator('td').nth(1)).toHaveText('3'); await expect(fila.locator('td').nth(2)).toHaveText('1'); await expect(fila.locator('td').nth(3)).toHaveText('2');
+  await fila.getByRole('button', { name: 'Uno más sin día de Bepesa' }).click(); await page.waitForTimeout(400);
+  let P = await page.evaluate(() => window.__D.cfg.app.plan['2026-11']);
+  expect(P.camiones.find(c => c.p === 'Bepesa').n).toBe(4);
+  // −1 baja los sin día, pero no por debajo de los que ya están en el calendario
+  for (let i = 0; i < 4; i++) { await card.locator('tr', { hasText: 'Bepesa' }).getByRole('button', { name: 'Uno menos de Bepesa' }).click(); await page.waitForTimeout(400); }
+  P = await page.evaluate(() => window.__D.cfg.app.plan['2026-11']);
+  expect(P.camiones.find(c => c.p === 'Bepesa').n).toBe(1);
+  // añadir contratados sin día de otro proveedor
+  await card.locator('summary', { hasText: 'Añadir camiones contratados sin día' }).click();
+  await page.locator('#pc-p').selectOption('Estrella'); await page.fill('#pc-n', '2'); await card.getByRole('button', { name: 'Añadir sin día' }).click(); await page.waitForTimeout(400);
+  P = await page.evaluate(() => window.__D.cfg.app.plan['2026-11']);
+  expect(P.camiones.find(c => c.p === 'Estrella')).toMatchObject({ m: 'L-2630', n: 2 });
+  // el camión con la nave por decidir sale arriba y se le pone nave
+  await expect(card).toContainText('Sin nave decidida');
+  await card.locator('button.cc-prov', { hasText: '11/11' }).click();
+  await page.locator('#cm-k').selectOption('Nave 1|L-2630'); await page.locator('#cm-ok').click(); await page.waitForTimeout(400);
+  P = await page.evaluate(() => window.__D.cfg.app.plan['2026-11']);
+  expect(P.entradas.find(x => x.f === '2026-11-11').k).toBe('Nave 1|L-2630');
+  await expect(card).not.toContainText('Sin nave decidida');
+  // la B del externo: «Traído» la quita de la previsión
+  await card.locator('.cc-chip.b').click();
+  await expect(page.locator('.dlg').getByRole('button', { name: 'Traído en parte' })).toBeVisible();
+  await page.locator('.dlg').getByRole('button', { name: 'Traído', exact: true }).click();
+  await page.locator('.dlg').last().getByRole('button', { name: 'Marcar' }).click(); await page.waitForTimeout(400);
+  P = await page.evaluate(() => window.__D.cfg.app.plan['2026-11']);
+  expect(P.entradas.find(x => x.o === 'B').rec).toBeTruthy();
+  // traer del externo: no deja pasarse de lo que hay
+  await card.getByRole('button', { name: 'Traer del externo (B)' }).click();
+  await page.fill('#bp-f', '2026-11-19'); await page.fill('#bp-fa', '999'); await page.locator('#bp-ok').click();
+  await expect(page.locator('.dlg')).toContainText('Te pasas');
+  await page.fill('#bp-fa', '5'); await page.locator('#bp-ok').click(); await page.waitForTimeout(400);
+  P = await page.evaluate(() => window.__D.cfg.app.plan['2026-11']);
+  expect(P.entradas.filter(x => x.o === 'B' && x.f === '2026-11-19')).toHaveLength(1);
   expect(err).toEqual([]);
 });
 
