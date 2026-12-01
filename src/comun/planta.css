@@ -57,6 +57,8 @@ body{color:var(--ink);font-variant-numeric:tabular-nums}
 .btn{border-radius:8px!important;font-weight:600!important;box-shadow:none!important}
 .btn:not(.sec):not(.txt):not(.peligro):not(.hoy-b){background:var(--acc)!important;border-color:var(--acc)!important;color:var(--acc-ink)!important}
 .btn.sec{background:var(--surf)!important;border:1px solid var(--btnb)!important;color:var(--ink)!important}
+/* botón que se marca al tocarlo (p. ej. «¿Qué se ha hecho en el horno?»): que se vea marcado (1/12/2026: la regla de arriba lo tapaba) */
+.btn.sec[aria-pressed=true]{background:var(--acc)!important;border-color:var(--acc)!important;color:#fff!important}
 .btn.txt{background:none!important;border:0!important;color:var(--acc)!important}
 .btn.peligro{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
 .hoy-b.lleno{background:var(--acc)!important;border-color:var(--acc)!important;color:var(--acc-ink)!important}

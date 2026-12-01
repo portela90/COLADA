@@ -371,7 +371,7 @@ const juntasPara=(acc,accs,f)=>acc==="cambio_juntas"?juntasDe(f):acc==="cambio_t
 const avisoJuntasCono=accs=>(accs.includes("cambio_cono")&&accs.includes("cambio_juntas"))?el("p",{class:"hint",text:"Las juntas ya van con el cambio de cono: no se cuentan dos veces."}):null;
 function juntasMal(e,accs,f){if(accs.includes("cambio_juntas")&&!(juntasDe(f)||[]).length)return"Pon cuántas juntas se han cambiado";if(!soloTolva(e,accs))return null;if(f.juntasSi==null)return"Dime si se cambia también alguna junta";if(f.juntasSi&&!juntasDe(f).length)return"Pon cuántas juntas se han gastado (o marca «No»)";return null;}
 function elegirTipoOT(e,re){const sel=new Set();const box=el("div",null);
-  const pb=()=>{box.textContent="";accsDe(e).forEach(k=>box.appendChild(el("button",{type:"button",class:"btn grande sec",style:"width:100%;margin:6px 0"+(sel.has(k)?";background:var(--acc);color:#fff":""),"aria-pressed":String(sel.has(k)),text:(sel.has(k)?"":"")+TXT_HORNO[k],onclick:()=>{sel.has(k)?sel.delete(k):sel.add(k);pb();}})));};
+  const pb=()=>{box.textContent="";accsDe(e).forEach(k=>box.appendChild(el("button",{type:"button",class:"btn grande sec",style:"width:100%;margin:6px 0"+(sel.has(k)?";background:var(--acc);color:#fff":""),"aria-pressed":String(sel.has(k)),text:(sel.has(k)?"✓ ":"")+TXT_HORNO[k],onclick:()=>{sel.has(k)?sel.delete(k):sel.add(k);pb();}})));};
   pb();
   dlg("Abrir trabajo en "+e.nombre,el("div",null,[el("p",{class:"hint",text:"Marca todo lo que se va a hacer en este horno."}),box]),
     [{t:"Cancelar",cls:"sec"},{t:"Siguiente",cls:"ok",fn:()=>{if(!sel.size){toast("Marca al menos una acción");return false;}const accs=accsDe(e).filter(k=>sel.has(k));cerrarTodo();setTimeout(()=>formAbrirOTsHorno(e,accs,re),0);}}]);}
@@ -392,7 +392,7 @@ function linUltHorno(e,re,k,t){const U=(e&&e.ult)||{};let u=U[k];const j=U.cambi
   if(hh){fila.style.cursor="pointer";fila.setAttribute("role","button");fila.onclick=()=>detalleLimpieza(hh,e,re);}
   return fila;}
 function elegirAccionHorno(e,re){const sel=new Set();const box=el("div",null);
-  const pb=()=>{box.textContent="";accsDe(e).filter(k=>k!=="limpieza").forEach(k=>box.appendChild(el("button",{type:"button",class:"btn grande sec",style:"width:100%;margin:6px 0"+(sel.has(k)?";background:var(--acc);color:#fff":""),"aria-pressed":String(sel.has(k)),text:(sel.has(k)?"":"")+TXT_HORNO[k],onclick:()=>{sel.has(k)?sel.delete(k):sel.add(k);pb();}})));};
+  const pb=()=>{box.textContent="";accsDe(e).filter(k=>k!=="limpieza").forEach(k=>box.appendChild(el("button",{type:"button",class:"btn grande sec",style:"width:100%;margin:6px 0"+(sel.has(k)?";background:var(--acc);color:#fff":""),"aria-pressed":String(sel.has(k)),text:(sel.has(k)?"✓ ":"")+TXT_HORNO[k],onclick:()=>{sel.has(k)?sel.delete(k):sel.add(k);pb();}})));};
   pb();
   dlg("¿Qué se ha hecho en "+e.nombre+"?",el("div",null,[
     el("button",{type:"button",class:"btn grande sec",style:"width:100%;margin:6px 0",text:"Limpieza ya hecha",onclick:()=>{cerrarTodo();setTimeout(()=>yaLimpio(e,re),0);}}),
