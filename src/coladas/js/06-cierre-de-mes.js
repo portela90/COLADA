@@ -70,7 +70,7 @@ const f2=n=>(Math.round((n||0)*10)/10).toLocaleString("es-ES",{minimumFractionDi
 const dmyA=f=>f?f.split("-").reverse().join("/"):"";
 /* texto para pegar en un correo al responsable de compras */
 const opsCierre=I=>[["#","Secciones del resumen"],["alu","Aluminio por nave"],["val","Valoración en €"],["gran","Granalla de cobre"],["cua","Comprobación de cuadre"],
-  ["#","Naves"]].concat([...new Set(I.filas.map(x=>x.nave))].map(n=>["nv:"+n,n])).concat([["#","Hojas del Excel (el Resumen va siempre)"],["h:Consumo no registrado","Consumo no registrado"],["h:Coladas a fin de mes","Coladas a fin de mes"],["h:Entradas del mes","Entradas del mes"],["h:Movimientos","Movimientos"],["h:Granalla de cobre","Granalla de cobre"]]);
+  ["#","Naves"]].concat([...new Set(I.filas.map(x=>x.nave))].map(n=>["nv:"+n,n])).concat([["#","Hojas del Excel (el Resumen va siempre)"],["h:Consumo no registrado","Consumo no registrado"],["h:Coladas a fin de mes","Coladas a fin de mes"],["h:Coladas hoy","Coladas hoy (si el mes ya pasó)"],["h:Entradas del mes","Entradas del mes"],["h:Movimientos","Movimientos"],["h:Granalla de cobre","Granalla de cobre"]]);
 /* ---------- elegir qué incluir en un informe (se recuerda en este dispositivo, por informe) ---------- */
 function incluirSel(id,ops){let g={};const s={};ops.forEach(o=>{if(o[0]==="#")return;s[o[0]]=o[0] in g?!!g[o[0]]:o[2]!==false;});return s;}
 function incluirChips(id,ops,onch,titulo){return{node:document.createElement("span"),sel:incluirSel(id,ops)};const s=incluirSel(id,ops);const box=document.createElement("div");box.className="inc";
@@ -254,6 +254,21 @@ async function excelCierre(I,s){s=s||incluirSel("cierre",opsCierre(I));
     const row=wc.addRow([l.nombre,donde==="externo"?"Externo":"Nave",l.proveedor||"",l.albaran||"",l.entrada?l.entrada.split("-").reverse().join("/"):"",r0(s.fa),r0(s.kg)]);
     nums(row,6);if(donde==="externo")row.eachCell(c=>{c.fill=VERDE;c.font=VTX;});return{fa:s.fa,kg:s.kg};});
   [30,11,16,14,13,10,12].forEach((w,i)=>wc.getColumn(i+1).width=w);wc.views=[{state:"frozen",ySplit:4}];
+  /* 1/12/2026: si el mes ya ha pasado, las coladas de HOY (con todo lo apuntado hasta ahora, también el consumo de esta
+     mañana), al lado de lo que había a fin de mes: así cuadra con lo que se cuenta hoy en la fábrica */
+  if(hoy()>I.dn){const Sh=saldos(),Sf=conCorte(I.dn,saldos),ahora=new Date(),hh=String(ahora.getHours()).padStart(2,"0")+":"+String(ahora.getMinutes()).padStart(2,"0");
+    const hay=s=>s&&(Math.abs(s.fa)>0||kgVis(s));
+    const its=lotes.filter(l=>hay(Sh[l.id])||hay(Sf[l.id])).map(l=>({l,sh:Sh[l.id]||{fa:0,kg:0},sf:Sf[l.id]||{fa:0,kg:0},donde:l.donde}))
+      .sort((a,b)=>a.l.nave.localeCompare(b.l.nave)||a.l.material.localeCompare(b.l.material)||a.donde.localeCompare(b.donde)||(a.l.entrada||"").localeCompare(b.l.entrada||""));
+    const fd=dmyA(I.dn).slice(0,5);
+    const wh=wb.addWorksheet("Coladas hoy");
+    wh.addRow(["Inventario de coladas hoy, "+dmyA(hoy())+" a las "+hh]).font={bold:true,size:14};
+    wh.addRow(["Con todo lo apuntado hasta ahora (también el consumo de hoy). «Cambio» = lo que ha variado desde el "+fd+": consumo (−), entradas y traslados."]);wh.addRow([]);
+    cab(wh.addRow(["Colada","Ubicación hoy","Proveedor","Albarán","Fecha entrada","Fardos "+fd,"Kg "+fd,"Cambio fardos","Cambio kg","Fardos hoy","Kg hoy"]));
+    porBloques(wh,its,11,10,({l,sh,sf,donde})=>{const row=wh.addRow([l.nombre,donde==="externo"?"Externo":"Nave",l.proveedor||"",l.albaran||"",l.entrada?l.entrada.split("-").reverse().join("/"):"",
+        r0(sf.fa),r0(sf.kg),r0(sh.fa-sf.fa),r0(sh.kg-sf.kg),r0(sh.fa),r0(sh.kg)]);
+      nums(row,6);[8,9].forEach(c=>{row.getCell(c).numFmt="+#,##0;−#,##0;0";});if(donde==="externo")row.eachCell(c=>{c.fill=VERDE;c.font=VTX;});return{fa:sh.fa,kg:sh.kg};});
+    [30,12,16,14,13,10,11,10,10,10,12].forEach((w,i)=>wh.getColumn(i+1).width=w);wh.views=[{state:"frozen",ySplit:4}];}
   /* Entradas */
   const we=wb.addWorksheet("Entradas del mes");
   we.addRow(["Entradas de "+tit]).font={bold:true,size:14};we.addRow([]);

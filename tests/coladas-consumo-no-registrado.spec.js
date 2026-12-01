@@ -39,3 +39,29 @@ test('Cierre de noviembre: consumo = partes + no registrado en el parte; correcc
   await expect(page.locator('.card', { hasText: 'Cierre de mes' }).filter({ has: page.locator('#c-m') })).not.toContainText('Desglose del consumo');
   expect(err).toEqual([]);
 });
+
+test('Excel del cierre: si el mes ya pasó, hoja «Coladas hoy» con lo de fin de mes, el cambio y lo de hoy', async ({ page }) => {
+  const ExcelJS = require('exceljs');
+  const err = await vigila(page);
+  await page.clock.setFixedTime(new Date(2026, 11, 1, 8, 30, 0)); // 1/12 a las 8:30
+  await page.addInitScript(() => {
+    let c; Object.defineProperty(window, 'claude', { configurable: true, get: () => c, set: v => { c = { use: async n => n === 'downloads' ? { save: async ({ filename, data }) => {
+      const u = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); window.__dl = { filename, b64: btoa(s) }; } } : v.use(n) }; } });
+    let v; Object.defineProperty(window, '__D', { configurable: true, get() { return v; }, set(x) {
+      if (x && x.mov) { x.mov['2026-11'] = { items: [{ i: 'n1', t: 'C', f: '2026-11-03', u: 'Mañana', o: 'l3', fa: 2 }] };
+        x.mov['2026-12'] = { items: [{ i: 'd1', t: 'C', f: '2026-12-01', u: 'Mañana', o: 'l3', fa: 3, n: 'Recuento diario' }] }; }
+      v = x; } }); });
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Informes').click()); await page.waitForTimeout(500);
+  await page.locator('.stk-t', { hasText: 'Cierre de mes' }).first().click(); await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Informe de cierre (Excel)' }).click();
+  await page.waitForFunction(() => window.__dl, null, { timeout: 15000 });
+  const dl = await page.evaluate(() => window.__dl);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(dl.b64, 'base64'));
+  const ws = wb.getWorksheet('Coladas hoy'); expect(ws).toBeTruthy();
+  expect(String(ws.getCell(1, 1).value)).toContain('Inventario de coladas hoy, 01/12/2026 a las 08:30');
+  let fila = null; ws.eachRow(r => { if (r.getCell(1).value === 'C25003') fila = r; });
+  const fin = fila.getCell(6).value, cambio = fila.getCell(8).value, hoyF = fila.getCell(10).value;
+  expect(cambio).toBe(-3); expect(hoyF).toBe(fin - 3);
+  expect(err).toEqual([]);
+});
