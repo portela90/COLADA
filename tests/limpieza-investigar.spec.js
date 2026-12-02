@@ -50,6 +50,30 @@ test('Investigar: tipos de problema, sitios que se repiten, ficha y Excel', asyn
   expect(err.filter(e => !/jspdf|autoTable/i.test(e))).toEqual([]);
 });
 
+test('Trabajos de una persona: se elige, sale mes a mes y uno a uno, y el informe en Excel para el encargado', async ({ page }) => {
+  R.ots_rango = datos(); R.horas_rango = []; R.sust_rango = [];
+  const { err } = await abre(page, ADMIN, '?ir=investigar');
+  await page.getByRole('button', { name: '3 meses' }).click(); await page.waitForTimeout(400);
+  const sel = page.locator('#invPerSel');
+  await expect(sel.locator('option', { hasText: 'Ahmed El Hait' })).toHaveText('Ahmed El Hait · 5 trabajos');
+  await sel.selectOption('Ahmed El Hait'); await page.waitForTimeout(300);
+  const d = page.locator('.ov').last();
+  await expect(d).toContainText('Mes a mes');
+  const meses = d.locator('table').first().locator('tbody tr');
+  // el periodo «3 meses» va de agosto a octubre: agosto sale con su jornada y 0 trabajos
+  await expect(meses).toHaveCount(3);
+  await expect(meses.nth(0)).toContainText('Agosto 2026'); await expect(meses.nth(0).locator('td').nth(3)).toHaveText('0');
+  await expect(meses.nth(1)).toContainText('Septiembre 2026'); await expect(meses.nth(1).locator('td').nth(3)).toHaveText('1');
+  await expect(meses.nth(2)).toContainText('Octubre 2026'); await expect(meses.nth(2).locator('td').nth(3)).toHaveText('4');
+  await expect(d.getByRole('button', { name: 'Informe PDF' })).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), d.getByRole('button', { name: 'Excel' }).click()]);
+  const buf = fs.readFileSync(await dl.path());
+  expect(hojaObjetos(buf, 'Uno a uno').map(r => r['Fecha'])).toEqual(['2026-09-20', '2026-10-05', '2026-10-08', '2026-10-12', '2026-10-28']);
+  expect(hojaObjetos(buf, 'Mes a mes').map(r => [r['Mes'], +r['Trabajos']])).toEqual([['Agosto 2026', 0], ['Septiembre 2026', 1], ['Octubre 2026', 4]]);
+  expect(hojaObjetos(buf, 'Por trabajo').find(r => r['Trabajo'] === 'Derrame de aceite')['Veces']).toBe(4);
+  expect(err.filter(e => !/jspdf|autoTable/i.test(e))).toEqual([]);
+});
+
 test('Investigar: saturación = tiempo en trabajos / horas de jornada', async ({ page }) => {
   R.ots_rango = datos(); R.horas_rango = []; R.sust_rango = [];
   const { err } = await abre(page, ADMIN, '?ir=investigar');

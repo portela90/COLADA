@@ -67,21 +67,60 @@ function invPasarLista(p,ctx,cerrar){const L=invPasar(p,ctx);const w=(ctx.J[p.n]
       otros.length?el("small",{class:"hint",style:"display:block;margin-top:4px",text:"Otras opciones: "+otros.slice(0,3).map(invCandTxt).join(" · ")}):null]);}));}
 
 /* ficha de un trabajador: su saturación día a día y todos sus trabajos */
-function invFichaPersona(p){const ctx=S.invX;if(!ctx)return;const{X,F,TF,T,J}=ctx;const w=(J[p.n]||{}).w||{};const pc=p.jor?invPct(p.cont,p.jor):null;
+/* 2/12/2026: datos de una persona en el periodo (para su ficha y su informe): cada día, mes a mes, trabajos fijos,
+   lo que ha hecho agrupado por trabajo y la lista de todos sus trabajos uno a uno */
+function invPersona(p,ctx){const{X,TF,J}=ctx;const w=(J[p.n]||{}).w||{};const pc=p.jor?invPct(p.cont,p.jor):null;
   const D=Object.entries(p.D||{}).sort((a,b)=>a[0].localeCompare(b[0]));
   const fijas=(TF||[]).filter(t=>t.activo!==false&&(t.todo_equipo?(w.equipos||[]).includes(t.equipo):(t.asignados||[]).includes(w.id)));
-  const G={};X.H.filter(o=>o.hecho_por_n===p.n).forEach(o=>{const k=invTKey(o);const g=G[k]=G[k]||{t:String(o.titulo||"").replace(/\s*·.*$/,""),fija:!!o.tarea_id,n:0,min:0,real:0,L:[]};g.n++;g.min+=invMin(o);if(invReal(o))g.real++;g.L.push(o);});
-  const hechos=Object.values(G).sort((a,b)=>b.min-a.min);let cerrar=null;
+  const mios=X.H.filter(o=>o.hecho_por_n===p.n).sort((a,b)=>(a.fecha+(a.creado||"")).localeCompare(b.fecha+(b.creado||"")));
+  const G={};mios.forEach(o=>{const k=invTKey(o);const g=G[k]=G[k]||{t:String(o.titulo||"").replace(/\s*·.*$/,""),fija:!!o.tarea_id,n:0,min:0,real:0,L:[]};g.n++;g.min+=invMin(o);if(invReal(o))g.real++;g.L.push(o);});
+  const hechos=Object.values(G).sort((a,b)=>b.min-a.min);
+  /* mes a mes: días con jornada, horas de jornada, trabajos hechos, tiempo en trabajos y saturación */
+  const M={};const mes=f=>f.slice(0,7),de=k=>M[k]=M[k]||{k,dias:0,jor:0,cont:0,nt:0,min:0};
+  D.forEach(([f,x])=>{const m=de(mes(f));if(x.jor>0)m.dias++;m.jor+=x.jor;m.cont+=x.cont;});
+  mios.forEach(o=>{const m=de(mes(o.fecha));m.nt++;m.min+=invMin(o);});
+  const meses=Object.values(M).sort((a,b)=>a.k.localeCompare(b.k));
+  const nomM=k=>{const[y,m]=k.split("-").map(Number);return INV_MESES[m-1].charAt(0).toUpperCase()+INV_MESES[m-1].slice(1)+" "+y;};
+  return{w,pc,D,fijas,mios,hechos,meses,nomM};}
+function invFichaPersona(p){const ctx=S.invX;if(!ctx)return;const{F,T}=ctx;const P=invPersona(p,ctx),{pc,D,fijas,hechos,meses,nomM}=P;let cerrar=null;
   const tab=(cols,filas,click)=>el("div",{style:"overflow:auto"},el("table",{class:"g-tab"},[el("thead",null,el("tr",null,cols.map(h=>el("th",{text:h})))),
     el("tbody",null,filas.map((f,i)=>el("tr",click?{style:"cursor:pointer",onclick:()=>click(i)}:null,f.map((v,j)=>j===0&&click?el("td",null,el("span",{style:"color:var(--acc);font-weight:600",text:String(v)+" ›"})):el("td",{text:String(v)})))))]));
   const cuerpo=el("div",null,[
     el("p",{style:"margin-top:0;font-weight:600",text:F.t.charAt(0).toUpperCase()+F.t.slice(1)+": "+(pc==null?"sin horas de jornada":pc+" % de saturación ("+invH(p.cont)+" de "+invH(p.jor)+" de jornada)")+". "+p.nt+(p.nt===1?" trabajo":" trabajos")+(p.nt?", "+invPct(p.real,p.nt)+" % con tiempo real":"")+"."}),
     !p.nt?el("div",{class:"aviso",text:"No tiene ningún trabajo apuntado a su nombre: su saturación no se puede saber. Si trabaja sin apuntarlo, dale código para entrar o que pulse «Empezar» y «Terminar»."}):null,
     pc!=null&&pc>=INV_LIM?el("div",{style:"margin:10px 0"},[el("b",{text:"Trabajos que podría hacer otro"}),invPasarLista(p,ctx,()=>cerrar&&cerrar())]):null,
-    el("b",{text:"Cada día"}),D.length?tab(["Día","Jornada","Ocupado","Saturación"],D.map(([f,x])=>[fCorta(f),invH(x.jor),invH(x.cont),x.jor?invPct(x.cont,x.jor)+" %":"—"])):el("p",{class:"hint",text:"Sin días con jornada en el periodo."}),
-    el("b",{style:"display:block;margin-top:12px",text:"Sus trabajos fijos"}),fijas.length?tab(["Trabajo","Días","Tiempo previsto","Propuesto"],fijas.map(t=>{const g=T["f:"+t.id];return[t.titulo+(t.todo_equipo?" (todo el equipo)":""),invDiasTxt(t),t.minutos_est?invH(t.minutos_est):"sin tiempo",g&&g.prop&&g.prop!==t.minutos_est?invH(g.prop):"—"];})):el("p",{class:"hint",text:"No tiene trabajos fijos asignados."}),
-    el("b",{style:"display:block;margin-top:12px",text:"Lo que ha hecho en el periodo"}),hechos.length?tab(["Trabajo","Veces","Tiempo","Media","Con «Empezar»"],hechos.map(g=>[g.t+(g.fija?"":" (aviso)"),g.n,invH(g.min),invH(g.min/g.n),g.real+" de "+g.n]),i=>invLista(hechos[i].t+" · "+p.n,hechos[i].L,F.t)):el("p",{class:"hint",text:"Nada hecho a su nombre en el periodo."})]);
-  cerrar=dlg(p.n,cuerpo,[{t:"Cerrar",cls:"sec"}]);}
+    meses.length>1?el("b",{text:"Mes a mes"}):null,
+    meses.length>1?tab(["Mes","Días trabajados","Jornada","Trabajos","En trabajos","Saturación"],meses.map(m=>[nomM(m.k),m.dias,invH(m.jor),m.nt,invH(m.min),m.jor?invPct(m.cont,m.jor)+" %":"—"])):null,
+    el("b",{style:"display:block;margin-top:12px",text:"Sus trabajos fijos"}),fijas.length?tab(["Trabajo","Días","Tiempo previsto","Propuesto"],fijas.map(t=>{const g=T["f:"+t.id];return[t.titulo+(t.todo_equipo?" (todo el equipo)":""),invDiasTxt(t),t.minutos_est?invH(t.minutos_est):"sin tiempo",g&&g.prop?invH(g.prop):"—"];})):el("p",{class:"hint",text:"No tiene trabajos fijos."}),
+    el("b",{style:"display:block;margin-top:12px",text:"Lo que ha hecho en el periodo"}),hechos.length?tab(["Trabajo","Veces","Tiempo","Media","Con «Empezar»"],hechos.map(g=>[g.t+(g.fija?"":" (aviso)"),g.n,invH(g.min),invH(g.min/g.n),g.real+" de "+g.n]),i=>invLista(hechos[i].t+" · "+p.n,hechos[i].L,F.t)):el("p",{class:"hint",text:"Ningún trabajo hecho en el periodo."}),
+    D.length?el("details",{style:"margin-top:12px"},[el("summary",{style:"cursor:pointer;font-weight:700",text:"Cada día ("+D.length+" días con jornada)"}),tab(["Día","Jornada","Ocupado","Saturación"],D.map(([f,x])=>[fCorta(f),invH(x.jor),invH(x.cont),x.jor?invPct(x.cont,x.jor)+" %":"—"]))]):el("p",{class:"hint",text:"Sin días con jornada en el periodo."}),
+    el("p",{class:"hint",text:"Para el encargado: «Informe PDF» o «Excel» con el resumen, mes a mes, lo que ha hecho y todos sus trabajos uno a uno. Para otro periodo, cambia las fechas de arriba (por ejemplo «3 meses» o «Este año»)."})]);
+  const nomArch="trabajos-"+p.n.replace(/\W+/g,"_")+"-"+F.d0+"_"+F.d1;
+  cerrar=dlg(p.n,cuerpo,[{t:"Cerrar",cls:"sec"},
+    {t:"Excel",cls:"sec",fn:async()=>{try{bajar(await invXLSXPersona(p,ctx),nomArch+".xlsx");}catch(e){toast(e.message);}return false;}},
+    {t:"Informe PDF",fn:async()=>{try{bajar(await invPDFPersona(p,ctx),nomArch+".pdf");}catch(e){toast(e.message);}return false;}}]);}
+
+/* informe de una persona para el encargado */
+const invTiempoTxt=o=>o.estado==="hecha"?invH(invMin(o))+(invReal(o)?"":" (est.)"):(EST[o.estado]?EST[o.estado][0]:o.estado);
+async function invPDFPersona(p,ctx){const{F}=ctx;const P=invPersona(p,ctx);
+  const o=await invDoc("Trabajos de "+p.n,"Limpieza CIE · del "+fDMA(F.d0)+" al "+fDMA(F.d1));
+  const minT=P.mios.reduce((s,x)=>s+invMin(x),0);
+  o.texto(p.n+" ha hecho "+P.mios.length+(P.mios.length===1?" trabajo":" trabajos")+" en "+invH(minT)+" en total, con "+invH(p.jor)+" de jornada en el periodo"+(P.pc!=null?" ("+P.pc+" % de saturación)":"")+"."+
+    (P.w.equipos&&P.w.equipos.length?" Equipo: "+P.w.equipos.join(", ")+".":""));
+  if(P.meses.length>1){o.titulo("Mes a mes");o.tabla(["Mes","Días trabajados","Jornada","Trabajos","En trabajos","Saturación"],P.meses.map(m=>[P.nomM(m.k),m.dias,invH(m.jor),m.nt,invH(m.min),m.jor?invPct(m.cont,m.jor)+" %":"—"]));}
+  o.titulo("Lo que ha hecho");
+  if(P.hechos.length)o.tabla(["Trabajo","Veces","Tiempo","Media"],P.hechos.map(g=>[g.t+(g.fija?"":" (aviso)"),g.n,invH(g.min),invH(g.min/g.n)]));else o.texto("Ningún trabajo hecho en el periodo.");
+  if(P.fijas.length){o.titulo("Sus trabajos fijos");o.tabla(["Trabajo","Días","Tiempo previsto"],P.fijas.map(t=>[t.titulo+(t.todo_equipo?" (todo el equipo)":""),invDiasTxt(t),t.minutos_est?invH(t.minutos_est):"sin tiempo"]));}
+  if(P.mios.length){o.titulo("Todos sus trabajos, uno a uno");
+    o.tabla(["Fecha","Trabajo","Dónde","Tiempo"],P.mios.map(x=>[fDMA(x.fecha),x.titulo+(x.descripcion?" · "+x.descripcion:""),invSitio(x),invTiempoTxt(x)]),{columnStyles:{0:{cellWidth:22},3:{cellWidth:22}}});}
+  o.texto("Tiempo: de «Empezar» a «Terminar», sin pausas. «(est.)»: no se pulsó «Empezar» y cuenta el tiempo previsto del trabajo. «(aviso)»: trabajo que no es fijo (aviso o trabajo puntual). Saturación = tiempo ocupado / horas de jornada.");
+  return o.doc.output("blob");}
+async function invXLSXPersona(p,ctx){const{F}=ctx;const P=invPersona(p,ctx);await libXLSX();const wb=invLibro();
+  invHoja(wb,"Resumen",[{"Persona":p.n,"Desde":F.d0,"Hasta":F.d1,"Trabajos":P.mios.length,"En trabajos (h)":invHd(P.mios.reduce((s,x)=>s+invMin(x),0)),"Jornada (h)":invHd(p.jor),"Saturación (%)":P.pc}]);
+  invHoja(wb,"Mes a mes",P.meses.map(m=>({"Mes":P.nomM(m.k),"Días trabajados":m.dias,"Jornada (h)":invHd(m.jor),"Trabajos":m.nt,"En trabajos (h)":invHd(m.min),"Saturación (%)":m.jor?invPct(m.cont,m.jor):null})));
+  invHoja(wb,"Por trabajo",P.hechos.map(g=>({"Trabajo":g.t,"Tipo":g.fija?"Fijo":"Aviso o puntual","Veces":g.n,"Tiempo (h)":invHd(g.min),"Media (min)":Math.round(g.min/g.n),"Con «Empezar»":g.real})));
+  invHoja(wb,"Uno a uno",P.mios.map(o=>({"Fecha":o.fecha,"Trabajo":o.titulo,"Descripción":o.descripcion||"","Dónde":invSitio(o),"Minutos":o.estado==="hecha"?Math.round(invMin(o)):null,"Tiempo real":invReal(o)?"Sí":"Estimado","Fotos":o.nfotos||0})));
+  return new Blob([await ExcelFormato.escribe(wb,{titulo:"Trabajos de "+p.n,sub:"Limpieza CIE  ·  del "+fDMA(F.d0)+" al "+fDMA(F.d1)})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
 
 /* tarjeta: trabajos que se pueden pasar a otro (de quien pasa del 85 %) */
 function invCardPasar(ctx){const P=ctx.X.sat.filter(p=>p.jor&&p.nt&&invPct(p.cont,p.jor)>=INV_LIM);

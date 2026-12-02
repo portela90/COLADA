@@ -141,6 +141,12 @@ async function vInvestigar(v){S.inv=S.inv||Object.assign({k:"mes"},invPeriodo("m
           el("small",{class:"hint",style:"display:block;margin:2px 0 0",text:p.nt+(p.nt===1?" trabajo":" trabajos")+(p.nt&&p.real<p.nt?" · "+invPct(p.real,p.nt)+" % con tiempo real":"")})]),
         el("td",{text:invH(p.jor)}),el("td",{text:invH(p.min)}),el("td",{text:p.desp?invH(p.desp):"—"}),el("td",{text:invH(p.sin)}),el("td",null,pc==null?"—":el("span",{class:"pill "+invNivel(pc),text:pc+" %"}))]);}))]):el("p",{class:"hint",text:"Nadie tiene horas ni trabajos en este periodo."}),
     el("p",{class:"hint",text:"Pulsa una persona para ver su saturación día a día y todos sus trabajos. Rojo: 85 % o más (muy cargado). Los trabajos sin «Empezar» cuentan con su tiempo estimado y no dan huecos: pulsar «Empezar» y «Terminar» sube la saturación real. Un día nunca cuenta más que su jornada."})])]));
+  /* 2/12/2026: buscar a una persona directamente (su ficha y su informe para el encargado) */
+  const gente=X.sat.slice().sort((a,b)=>a.n.localeCompare(b.n,"es"));
+  if(gente.length)box.insertBefore(el("div",{class:"card",id:"invPersona"},[el("div",{class:"hd"},el("h2",{text:"Trabajos de una persona"})),el("div",{class:"bd"},[
+    el("p",{class:"hint",style:"margin-top:0",text:"Lo que ha hecho una persona en el periodo de arriba (elige «3 meses», «Este año» o tus fechas): mes a mes, por trabajo y uno a uno, con informe en PDF o Excel para el encargado."}),
+    el("select",{id:"invPerSel","aria-label":"Persona",style:"max-width:100%",onchange:e=>{const q=gente.find(x=>x.n===e.target.value);e.target.value="";if(q)invFichaPersona(q);}},
+      [el("option",{value:"",text:"Elige una persona…"})].concat(gente.map(q=>el("option",{value:q.n,text:q.n+" · "+q.nt+(q.nt===1?" trabajo":" trabajos")}))))])]),box.querySelector("#invSat"));
   box.appendChild(invCardPasar(S.invX));
   /* tiempos que no cuadran */
   if(X.raros.length)box.appendChild(el("details",{class:"card",id:"invRaros"},[el("summary",{class:"hd",style:"cursor:pointer"},[el("h2",{text:"Tiempos que no cuadran"}),el("span",{class:"pill warn",text:String(X.raros.length)})]),el("div",{class:"bd"},[
