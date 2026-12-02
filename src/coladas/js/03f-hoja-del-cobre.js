@@ -62,7 +62,10 @@ function cargaDeLinea(x,base){const M=leerMaqsCu(x.mq);const o={f:leerFechaCu(x.
   else if(new Set(M.ms.map(naveDeMaq)).size>1)mal.push("son de naves distintas ("+M.ms.map(m=>m+" "+naveDeMaq(m)).join(", ")+"): una cuchara va a una sola nave");
   if(!(o.cu>0))mal.push(x.cu?"kilos de cobre":"faltan los kilos de cobre");else if(o.cu>60)mal.push(kg3(o.cu)+" kg de cobre en una carga es mucho");
   if(o.al!=null&&!(o.al>0))mal.push("kilos de aluminio");
-  o.mal=mal;o.ok=!mal.length;if(o.ok){o.R=relevoCobre(o.f,o.h);o.nv=naveDeMaq(o.ms[0]);}
+  o.mal=mal;o.ok=!mal.length;if(o.ok){o.R=relevoCobre(o.f,o.h);o.nv=naveDeMaq(o.ms[0]);
+    /* 2/12/2026: si el relevo cae en un mes ya cerrado (p. ej. las 05:00 del día 1 son la noche del último día del mes
+       anterior), la carga se apunta en el primer relevo del mes abierto: un mes cerrado no se toca */
+    if(mesCerrado(mesDe(o.R.f))){let m=mesDe(o.R.f);while(mesCerrado(m))m=mesSig(m);o.R0=o.R;o.R={f:m+"-01",u:TURNOS[0]};}}
   /* ¿ya está apuntada? (misma fecha, hora, máquina y kilos) */
   if(o.ok)o.ya=cargasCobre().some(r=>r.cg.f===o.f&&r.cg.h===o.h&&r.cg.mq===o.mq&&Math.abs(-r.kg-o.cu)<0.0005);
   return o;}
@@ -89,7 +92,7 @@ function vHojaCobre(){const H=hojaCu();
       if(!o.ok){mal++;st.classList.add("mal");st.textContent="Falta o no se entiende: "+o.mal.join(", ");return;}
       if(o.ya){ya++;st.classList.add("ya");st.textContent="Ya está apuntada: no se vuelve a guardar";return;}
       n++;const k=o.R.f+"|"+o.R.u+"|"+o.nv;T[k]=(T[k]||0)+o.cu;
-      st.classList.add("ok");st.textContent=fechaCuTxt(o.f)+(o.h?" "+o.h:"")+" → "+o.R.u+" del "+dmy(o.R.f)+" · "+o.nv+(o.ms.length>1?" · "+o.ms.join(" + "):"")+(o.al?" · "+(Math.round(o.cu/o.al*10000)/100).toLocaleString("es-ES")+" % de cobre":"");});
+      st.classList.add("ok");st.textContent=fechaCuTxt(o.f)+(o.h?" "+o.h:"")+" → "+(o.R0?o.R0.u+" del "+dmy(o.R0.f)+", pero "+nomMes(mesDe(o.R0.f)).split(" ")[0]+" está cerrado: se apunta en "+o.R.u.toLowerCase()+" del "+dmy(o.R.f):o.R.u+" del "+dmy(o.R.f))+" · "+o.nv+(o.ms.length>1?" · "+o.ms.join(" + "):"")+(o.al?" · "+(Math.round(o.cu/o.al*10000)/100).toLocaleString("es-ES")+" % de cobre":"");});
     resumen.textContent="";const ks=Object.keys(T).sort((a,b)=>{const[fa,ua]=a.split("|"),[fb,ub]=b.split("|");return (fa+TURNOS.indexOf(ua)).localeCompare(fb+TURNOS.indexOf(ub));});
     if(ks.length)resumen.appendChild(el("div",{class:"cb-res"},[el("b",{text:"Lo que se va a guardar"})].concat(ks.map(k=>{const[f,u,nv]=k.split("|");
       return el("div",{class:"cb-res-l"},[el("span",{text:u+" del "+dmy(f)+" · "+nv}),el("b",{class:"num",text:kg3(T[k])+" kg"})]);}))));
@@ -112,7 +115,7 @@ function vHojaCobre(){const H=hojaCu();
     if(i===H.L.length-1){H.L.push(lineaNuevaCu(H.L[i]));guardaHojaCu();pintaFilas("cb-h-"+(i+1));}else{const n=$("cb-op-"+(i+1));if(n)n.focus();}};
   go.onclick=async()=>{const R=refresca();if(!R.n||R.mal)return;
     const recs=[],Tt={};H.L.forEach((x,i)=>{if(!x.h&&!x.cu&&!x.al)return;const o=cargaDeLinea(x,base(i));if(!o.ok||o.ya)return;
-      const nota="Hoja del cobre: "+o.h+" · "+o.ms.join(" + ")+(o.op?" · operario "+o.op:"")+(o.al>0?" · "+fmt(o.al)+" kg de aluminio":"");
+      const nota="Hoja del cobre: "+o.h+" · "+o.ms.join(" + ")+(o.op?" · operario "+o.op:"")+(o.al>0?" · "+fmt(o.al)+" kg de aluminio":"")+(o.R0?" · era del relevo "+o.R0.u+" del "+dmy(o.R0.f)+" (mes cerrado)":"");
       const r={i:uid("m"),t:"G",f:o.R.f,u:o.R.u,kg:-Math.round(o.cu*1000)/1000,nv:o.nv,n:nota,cg:{f:o.f,h:o.h,mq:o.mq}};
       if(o.op)r.cg.op=o.op;if(o.al>0)r.cg.al=o.al;recs.push(r);const k=dmy(o.R.f)+" · "+o.R.u.toLowerCase()+" · "+o.nv;Tt[k]=(Tt[k]||0)+o.cu;});
     if(!(await confirmar("Se guardan "+recs.length+" carga"+(recs.length===1?"":"s")+" de cobre:\n\n"+Object.keys(Tt).map(k=>k+": "+kg3(Tt[k])+" kg").join("\n")+(R.ya?"\n\n"+R.ya+" línea"+(R.ya===1?"":"s")+" ya estaba"+(R.ya===1?"":"n")+" apuntada"+(R.ya===1?"":"s")+" y no se vuelve"+(R.ya===1?"":"n")+" a guardar.":""),{titulo:"Guardar la hoja del cobre",ok:"Guardar"})))return;

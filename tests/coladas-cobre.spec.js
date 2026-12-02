@@ -115,6 +115,25 @@ test('cambio de mes: después de una línea del 30/09, «1» es el 1/10 (no el 1
   await expect(page.locator('.cb-est').nth(1)).toHaveText(/^jue 01\/10 08:00 → Mañana del 01\/10/);
 });
 
+test('mes cerrado: la carga de las 05:00 del día 1 (noche del último día) se apunta en la mañana del día 1 y la hoja se guarda', async ({ page }) => {
+  const err = await vigila(page);
+  await abrirHoja(page);
+  await page.evaluate(async () => { const app = Object.assign({}, __D.cfg.app); app.candado = { '2026-09': { ts: 1, por: 'Prueba' } }; await db.doc('cfg/app').set(app); });
+  await page.waitForTimeout(300);
+  await page.locator('#cb-f-0').fill('1.10'); await page.locator('#cb-h-0').fill('5'); await page.locator('#cb-mq-0').fill('22'); await page.locator('#cb-cu-0').fill('3,1');
+  await page.getByRole('button', { name: '＋ Otra línea' }).click();
+  await page.locator('#cb-h-1').fill('9'); await page.locator('#cb-mq-1').fill('22'); await page.locator('#cb-cu-1').fill('2');
+  await expect(page.locator('.cb-est').first()).toHaveText(/^jue 01\/10 05:00 → Noche del 30\/09, pero septiembre está cerrado: se apunta en mañana del 01\/10 · Nave 1/);
+  await expect(page.locator('.cb-res')).not.toContainText('30/09');
+  await page.locator('#cb-go').click(); await page.locator('.dlg').getByRole('button', { name: 'Guardar' }).click(); await page.waitForTimeout(500);
+  const C = await cobre(page);
+  expect(C).toHaveLength(2);
+  expect(C[0]).toMatchObject({ f: '2026-10-01', u: 'Mañana', kg: -3.1, cg: { f: '2026-10-01', h: '05:00' } });
+  expect(C[0].n).toContain('era del relevo Noche del 30/09 (mes cerrado)');
+  expect(C[1]).toMatchObject({ f: '2026-10-01', u: 'Mañana', kg: -2 });
+  expect(err).toEqual([]);
+});
+
 test.describe('en el móvil', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
   test('la hoja del cobre no se sale de la pantalla', async ({ page }) => {
