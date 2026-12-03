@@ -45,6 +45,37 @@ test('Entrada sin peso de báscula: queda pendiente de pesar y se pone después 
   expect(err).toEqual([]);
 });
 
+test('Albarán de Grupal Art (una línea por fardo): la colada es A-002050/26 y C-002060/26, no una por fardo', async ({ page }) => {
+  const err = await vigila(page);
+  const lin = (b, n, kg) => Array.from({ length: n }, (_, i) => ({ colada: b + '-' + String(i + 1).padStart(2, '0'), kg, fardos: null }));
+  const alb = (coladas, kg) => ({ albaran: 'N0000001', fecha: '2026-11-10', fecha_albaran: '2026-11-09', proveedor: 'GRUPAL ART', aleacion: 'AlSi9', nave: 'Nave 2', kg, fardos: null, coladas, confianza: 'alta' });
+  // primera hoja de un albarán que sigue en otra: 3 fardos de A y 2 de C a la vista, pero el total es mayor
+  await page.addInitScript(a => { window.__ALBC_MOCK = a; }, alb(lin('A-009999/26', 3, 800).concat(lin('C-008888/26', 2, 900)), 6000));
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(() => { window.sbColada = window.sbColada || {}; [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Entrada').click(); }); await page.waitForTimeout(300);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('#e-foto').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png }); await page.waitForTimeout(200);
+  await page.locator('#e-leer').click(); await page.waitForTimeout(500);
+  await expect(page.locator('#e-col')).toHaveValue('A-009999/26-C-008888/26');
+  await expect(page.locator('#e-fa')).toHaveValue(''); // sigue en otra hoja: los fardos los pone él
+  await expect(page.locator('#e-obs')).toHaveValue(/^A-009999\/26: 3 f, 2\.?400 kg · C-008888\/26: 2 f, 1\.?800 kg · En la foto se ven 5 fardos \(4\.?200 kg\) de 6\.?000 kg: faltan unos 1\.?800 kg en la otra hoja/);
+  // albarán completo en la foto: los fardos se cuentan solos (una línea = un fardo)
+  await page.evaluate(a => { window.__ALBC_MOCK = a; }, alb(lin('A-009999/26', 3, 800).concat(lin('C-008888/26', 2, 900)), 4200));
+  await page.locator('#e-leer').click(); await page.waitForTimeout(500);
+  await expect(page.locator('#e-fa')).toHaveValue('5');
+  // albarán de 2 hojas: se eligen las 2 fotos, se lee cada una y se juntan las coladas y los fardos
+  const h1 = alb(lin('A-009999/26', 3, 800).concat(lin('C-008888/26', 2, 900)), 6000);
+  const h2 = Object.assign(alb([3, 4].map(n => ({ colada: 'C-008888/26-0' + n, kg: 900, fardos: null })), null), { albaran: null, proveedor: null });
+  await page.evaluate(a => { window.__ALBC_MOCK = a; }, [h1, h2]);
+  await page.locator('#e-foto').setInputFiles([{ name: 'h1.png', mimeType: 'image/png', buffer: png }, { name: 'h2.png', mimeType: 'image/png', buffer: png }]); await page.waitForTimeout(400);
+  await expect(page.locator('#e-foto + p')).toContainText('Elegidas 2 hojas: se guardan juntas en una foto');
+  await page.locator('#e-leer').click(); await page.waitForTimeout(500);
+  await expect(page.locator('#e-col')).toHaveValue('A-009999/26-C-008888/26');
+  await expect(page.locator('#e-fa')).toHaveValue('7');
+  await expect(page.locator('#e-obs')).toHaveValue(/^A-009999\/26: 3 f, 2\.?400 kg · C-008888\/26: 4 f, 3\.?600 kg · Albarán/);
+  expect(err).toEqual([]);
+});
+
 test('entrada sin albarán: al llegar el albarán se lee la foto y se coteja con lo apuntado', async ({ page }) => {
   const err = await vigila(page);
   await page.addInitScript(() => { window.__ALBC_MOCK = { albaran: '20261206', fecha: '2026-11-10', fecha_albaran: '2026-11-09', proveedor: 'Estrella', aleacion: 'AlSi9Cu3', nave: 'Nave 1', kg: 24269, fardos: 35, coladas: [{ colada: '19094', kg: 24269, fardos: 35 }], sap: '5005385417', confianza: 'alta' }; });

@@ -25,8 +25,8 @@ function completarAlb(r,l){const v={a:r.a||l.albaran||"",col:l.nombre||"",kg:r.k
   const coteja=el("div",{class:"ca-cot no-excel",hidden:""});
   const ponCampo=(k,val)=>{v[k]=val;const i=ov.querySelector('[data-k="'+k+'"]');if(i)i.value=val;};
   const bLeer=el("button",{type:"button",class:"btn",id:"ca-leer",hidden:"",text:"Leer datos del albarán",onclick:async()=>{bLeer.disabled=true;bLeer.textContent="Leyendo el albarán…";
-    try{const x=await leerAlbFoto(v.foto);
-      const cols=[...new Set((x.coladas||[]).map(c=>String(c.colada||"").trim()).filter(Boolean))];
+    try{const x=await leerAlbFotos(v.fotos&&v.fotos.length?v.fotos:[v.foto]);
+      const CA=coladasDeAlb(x),cols=CA.cols;if(!(x.fardos>0)&&CA.fardosContados)x.fardos=CA.fardosContados;
       const mat=x.aleacion?(/12/.test(x.aleacion)?"L-2521-B":"L-2630"):null;
       /* lo apuntado al llegar (antes de cambiar nada) */
       const ap={fa:r.fa,kg:r.ke?null:r.kg,cols:String(l.nombre||"").split(/[-,\s]+/).map(c=>c.trim().toUpperCase()).filter(Boolean),nave:l.nave,mat:l.material,prov:l.proveedor||r.p||""};
@@ -34,7 +34,7 @@ function completarAlb(r,l){const v={a:r.a||l.albaran||"",col:l.nombre||"",kg:r.k
       if(cols.length)ponCampo("col",cols.join("-"));
       if(x.kg>0)ponCampo("kg",String(x.kg).replace(".",","));
       if(x.fardos>0)ponCampo("fa",String(x.fardos));
-      {const obs=[];if(cols.length>1)obs.push((x.coladas||[]).map(c=>c.colada+(c.kg?" "+fmt(c.kg)+" kg":"")+(c.fardos?" / "+c.fardos+" f":"")).join(" · "));
+      {const obs=CA.obs.slice();
        if(x.sap)obs.push("SAP "+x.sap);const fa=x.fecha_albaran||x.fecha;if(fa&&fa!==r.f)obs.push("Albarán del "+dmyA(fa));if(obs.length)ponCampo("obs",[v.obs,obs.join(" · ")].filter(Boolean).join(" · "));}
       if(!ap.prov&&x.proveedor){const pv=(cfg.proveedores||[]).find(p=>nrm(p)===nrm(x.proveedor));if(pv)v.prov=pv;}
       /* cotejo */
@@ -59,7 +59,7 @@ function completarAlb(r,l){const v={a:r.a||l.albaran||"",col:l.nombre||"",kg:r.k
     el("form",{onsubmit:e=>e.preventDefault()},[inp("Nº albarán","a"),inp("Coladas (todas)","col",{placeholder:"C25058-C25066",autocapitalize:"characters",autocomplete:"off",spellcheck:"false"}),
       el("div",{class:"row"},[inp("Kilos del albarán","kg",{class:"num",inputmode:"decimal"}),inp("Fardos","fa",{class:"num",inputmode:"numeric"})]),
       inp("Observaciones","obs",{placeholder:"desglose de coladas…"}),
-      el("label",{text:"Foto del albarán (opcional)"},[el("input",{type:"file",accept:"image/*",id:"ca-foto",onchange:e=>{v.foto=e.target.files&&e.target.files[0]||null;bLeer.hidden=!(v.foto&&(window.sbColada||window.__ALBC_MOCK));}})]),
+      el("label",{text:"Foto del albarán (opcional; si tiene varias hojas, elige todas)"},[el("input",{type:"file",accept:"image/*",id:"ca-foto",multiple:"",onchange:async e=>{const F=[...(e.target.files||[])];v.fotos=F;v.foto=F.length>1?await unirFotos(F):(F[0]||null);bLeer.hidden=!(v.foto&&(window.sbColada||window.__ALBC_MOCK));}})]),
       bLeer,coteja,
       el("p",{class:"hint",text:"Los consumos que ya se hayan apuntado de esta entrada se quedan como están; los kilos por fardo se recalculan con los reales."}),err]),
     el("div",{class:"dlg-b"},[el("button",{type:"button",class:"btn sec",text:"Cancelar",onclick:cerrar}),el("button",{type:"button",class:"btn",text:"Guardar",onclick:guardar})])])]);
@@ -150,9 +150,10 @@ function vEntrada(){
       el("span",{},[el("b",{text:"No se va a pesar"}),el("small",{text:"Si lo dejas sin marcar y sin peso, la entrada queda en «Pendientes de pesar» para ponerlo cuando tengas el pesaje de la fábrica."})])]),
     el("label",{text:"Observaciones"},[el("input",{id:"e-obs",value:d.obs||"",placeholder:"desglose de coladas, matrícula, pedido…",oninput:e=>{d.obs=e.target.value;}})]),
     el("label",{text:"Foto del albarán"},[
-      el("input",{id:"e-foto",type:"file",accept:"image/*",onchange:e=>{d.foto=e.target.files&&e.target.files[0]?e.target.files[0]:null;d.leido=null;render();}}),
-      d.foto?el("p",{class:"hint",text:"Elegida: "+d.foto.name+" ("+Math.round(d.foto.size/1024)+" KB). Se sube al guardar."}):
-             el("p",{class:"hint",text:"Opcional. En el iPad puedes hacerla con la cámara en el momento."+(window.sbColada?" Con la foto, la app puede rellenar sola los datos del albarán.":"")}),
+      el("input",{id:"e-foto",type:"file",accept:"image/*",multiple:"",onchange:async e=>{const F=[...(e.target.files||[])];d.fotos=F;d.leido=null;
+        d.foto=F.length>1?await unirFotos(F):(F[0]||null);render();}}),
+      d.foto?el("p",{class:"hint",text:(d.fotos&&d.fotos.length>1?"Elegidas "+d.fotos.length+" hojas: se guardan juntas en una foto ("+Math.round(d.foto.size/1024)+" KB)":"Elegida: "+d.foto.name+" ("+Math.round(d.foto.size/1024)+" KB)")+". Se sube al guardar."}):
+             el("p",{class:"hint",text:"Opcional. En el iPad puedes hacerla con la cámara en el momento. Si el albarán tiene varias hojas, elige todas las fotos a la vez."+(window.sbColada?" Con la foto, la app puede rellenar sola los datos del albarán.":"")}),
       (d.foto&&window.sbColada)?el("button",{type:"button",class:"btn",id:"e-leer",text:"Leer datos del albarán",onclick:()=>leerAlbaran(d)}):null,
       d.leido?el("div",{class:"banner "+(d.leido.confianza==="alta"?"":"w"),text:"Datos leídos de la foto"+(d.leido.confianza&&d.leido.confianza!=="alta"?" (confianza "+d.leido.confianza+")":"")+". Revísalos antes de registrar"+(d.leido.notas?": "+d.leido.notas:".")}):null
     ]),

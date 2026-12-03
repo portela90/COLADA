@@ -240,15 +240,51 @@ function llegaCamion(x){
 }
 /* Leer el albarán de la foto con IA (función leer-albaran de Supabase) y rellenar el formulario */
 /* leer la foto de un albarán con la función leer-albaran (Claude): devuelve los datos tal cual */
-async function leerAlbFoto(file){if(window.__ALBC_MOCK)return window.__ALBC_MOCK;
+async function leerAlbFoto(file){if(window.__ALBC_MOCK)return Array.isArray(window.__ALBC_MOCK)?window.__ALBC_MOCK.shift():window.__ALBC_MOCK;
   const bl=await comprimir(file,1800);
   const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=rej;fr.readAsDataURL(bl);});
   const r=await window.sbColada.functions.invoke("leer-albaran",{body:{image:b64,mime:bl.type||"image/jpeg",proveedores:cfg.proveedores||[],hoy:hoy()}});
   let err=r.error?(r.error.message||"error"):null;if(r.error&&r.error.context&&r.error.context.json){try{const j=await r.error.context.json();err=j.error||err;}catch(e){}}
   if(err)throw new Error(err);
   return(r.data&&r.data.datos)||{};}
+/* 3/12/2026: un albarán puede tener varias hojas («(sigue)»). Se eligen varias fotos a la vez:
+   - para guardarla, se juntan en una sola foto, una hoja al lado de la otra;
+   - para leerla, cada hoja va por separado (se leen mejor) y luego se juntan los datos. */
+async function unirFotos(files){files=(files||[]).filter(Boolean);if(files.length<2)return files[0]||null;
+  const imgs=(await Promise.all(files.map(f=>new Promise(res=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=u;})))).filter(Boolean);
+  if(imgs.length<2)return files[0];
+  const H=Math.min(2400,Math.max(...imgs.map(i=>i.height))),ws=imgs.map(i=>Math.round(i.width*H/i.height));
+  const c=document.createElement("canvas");c.width=ws.reduce((a,b)=>a+b,0);c.height=H;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);
+  let x=0;imgs.forEach((i,k)=>{g.drawImage(i,x,0,ws[k],H);x+=ws[k];});
+  const b=await new Promise(r=>c.toBlob(r,"image/jpeg",0.88));
+  return b?new File([b],"albaran-"+imgs.length+"-hojas.jpg",{type:"image/jpeg"}):files[0];}
+/* lee cada hoja y junta: lo que sea un solo dato (proveedor, albarán, fecha…) de la primera hoja que lo tenga;
+   las coladas de todas; los kilos y los fardos, el mayor (el total suele estar en una sola hoja) */
+async function leerAlbFotos(files){files=(files||[]).filter(Boolean);if(files.length<2)return leerAlbFoto(files[0]);
+  const xs=await Promise.all(files.map(f=>leerAlbFoto(f).catch(()=>null)));const L=xs.filter(Boolean);
+  if(!L.length)throw new Error("no se pudo leer ninguna hoja");
+  const x={};["proveedor","albaran","fecha","fecha_albaran","nave","aleacion","sap"].forEach(k=>{const v=L.map(y=>y[k]).find(v=>v!=null&&v!=="");if(v!=null)x[k]=v;});
+  x.externo=L.some(y=>y.externo);x.coladas=[].concat(...L.map(y=>y.coladas||[]));
+  const mx=k=>{const v=L.map(y=>+y[k]||0).filter(v=>v>0);return v.length?Math.max(...v):null;};x.kg=mx("kg");x.fardos=mx("fardos");
+  x.notas=[...new Set(L.map(y=>y.notas).filter(Boolean))].join(" · ")||null;
+  const orden=["baja","media","alta"];x.confianza=L.map(y=>y.confianza||"media").sort((a,b)=>orden.indexOf(a)-orden.indexOf(b))[0];
+  if(L.length<xs.length)x.notas=[x.notas,"una de las hojas no se pudo leer"].filter(Boolean).join(" · ");
+  return x;}
+/* 3/12/2026: coladas de un albarán leído. Grupal Art pone una línea por fardo (A-002050/26-01, -02…): la colada es
+   lo de antes del último guion (A-002050/26), como se escribe a mano. Se juntan sus líneas y se suman kilos y fardos.
+   Devuelve las coladas y, para las observaciones, el detalle y el aviso si en la foto no están todos los kilos (sigue en otra hoja). */
+function coladasDeAlb(x){const G={};
+  (x.coladas||[]).forEach(c=>{const s=String(c.colada||"").trim();if(!s)return;const m=s.match(/^(.*\/\d{2,4})-\d{1,3}$/),k=m?m[1]:s;
+    const g=G[k]=G[k]||{colada:k,kg:0,fardos:0,lineas:0,porFardo:!!m};g.lineas++;g.kg+=+c.kg||0;g.fardos+=m?1:(+c.fardos||0);});
+  const grupos=Object.values(G),obs=[];
+  if(grupos.length>1||grupos.some(g=>g.porFardo&&g.lineas>1))obs.push(grupos.map(g=>g.colada+(g.fardos?": "+g.fardos+" f":"")+(g.kg?(g.fardos?", ":": ")+fmt(g.kg)+" kg":"")).join(" · "));
+  const vistos=grupos.reduce((s,g)=>s+(g.porFardo?g.fardos:0),0),kgVistos=grupos.reduce((s,g)=>s+g.kg,0);
+  if(vistos&&x.kg>0&&kgVistos>0&&x.kg-kgVistos>100)obs.push("En la foto se ven "+vistos+" fardos ("+fmt(kgVistos)+" kg) de "+fmt(x.kg)+" kg: faltan unos "+fmt(Math.round(x.kg-kgVistos))+" kg en la otra hoja");
+  /* fardos contados por líneas: solo si en la foto están todos los kilos del albarán */
+  const completo=vistos>0&&grupos.every(g=>g.porFardo)&&(!(x.kg>0)||Math.abs(x.kg-kgVistos)<=100);
+  return{cols:grupos.map(g=>g.colada),obs,grupos,fardosContados:completo?vistos:null};}
 async function leerAlbaran(d){const b=$("e-leer");if(b){b.disabled=true;b.textContent="Leyendo el albarán…";}
-  try{const x=await leerAlbFoto(d.foto);
+  try{const x=await leerAlbFotos(d.fotos&&d.fotos.length?d.fotos:[d.foto]);
     const prov=(cfg.proveedores||[]).find(p=>nrm(p)===nrm(x.proveedor||""));if(prov)d.prov=prov;
     if(x.albaran)d.alb=String(x.albaran);
     if(x.fecha&&/^\d{4}-\d{2}-\d{2}$/.test(x.fecha))d.fecha=x.fecha;
@@ -257,9 +293,10 @@ async function leerAlbaran(d){const b=$("e-leer");if(b){b.disabled=true;b.textCo
     d.donde=x.externo?"externo":"nave";
     if(x.kg>0)d.kg=String(x.kg).replace(".",",");
     if(x.fardos>0)d.fardos=String(x.fardos);
-    const cols=[...new Set((x.coladas||[]).map(c=>String(c.colada||"").trim()).filter(Boolean))];
+    const CA=coladasDeAlb(x),cols=CA.cols;
     if(cols.length)d.colada=cols.join("-");
-    const obs=[];if(cols.length>1)obs.push((x.coladas||[]).map(c=>c.colada+(c.kg?" "+fmt(c.kg)+" kg":"")+(c.fardos?" / "+c.fardos+" f":"")).join(" · "));
+    if(!(x.fardos>0)&&CA.fardosContados){x.fardos=CA.fardosContados;d.fardos=String(CA.fardosContados);}
+    const obs=CA.obs.slice();
     if(x.sap)obs.push("SAP "+x.sap);if(x.fecha_albaran&&x.fecha_albaran!==x.fecha)obs.push("Albarán del "+dmyA(x.fecha_albaran));
     if(obs.length)d.obs=obs.join(" · ");
     d.leido={confianza:x.confianza||"",notas:[!prov&&x.proveedor?"proveedor «"+x.proveedor+"» no está en la lista":"",!(x.fardos>0)?"no se ven los fardos, ponlos a mano":"",x.notas||""].filter(Boolean).join(" · ")};
