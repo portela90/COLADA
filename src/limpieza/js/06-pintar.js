@@ -39,7 +39,8 @@ function pinta(){const v=$("v");v.textContent="";const nav=$("nav");
   {const C=SEC_LIM[S.tab]||SEC_LIM.hoy;const ttl=esAdm()?((TABS_ADMIN.find(x=>x[0]===S.tab)||[])[1]||"Día"):"Mi día";
     v.appendChild(cabeceraPg({ruta:["Limpieza CIE"],titulo:ttl,sub:esAdm()||esEnc()?C[1]:"Los trabajos que tienes hoy, en orden",color:C[0],icono:svgI(S.tab),vista:v}));}
   if(S.tab==="hoy"&&esSencillo())return vSencillo(v);
-  ({hoy:vHoy,semana:vSemana,tareas:vTareas,equipo:vEquipo,avisos:vAvisos,resumen:vResumen,investigar:vInvestigar})[S.tab](v);}
+  ({hoy:vHoy,semana:vSemana,tareas:vTareas,equipo:vEquipo,avisos:vAvisos,resumen:vResumen,investigar:vInvestigar})[S.tab](v);
+  if(S.irErrores){S.irErrores=false;setTimeout(()=>{if(typeof verErrores==="function")verErrores();},200);}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.tok&&S.tab==="hoy"&&!document.querySelector(".ov")){if(S.fecha<hoyISO())S.fecha=hoyISO();pinta();}});
 try{const c=new URLSearchParams(location.search).get("el");if(c){S.elPend=c;history.replaceState(null,"",location.pathname);}}catch(e){}
 try{const c=new URLSearchParams(location.search).get("pet");if(c){S.petPend=c;history.replaceState(null,"",location.pathname);}}catch(e){}

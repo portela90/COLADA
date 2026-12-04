@@ -1,0 +1,35 @@
+/* ===== ENCARGADO, TOOLBOX Y CALENDARIO CON EL MISMO ASPECTO QUE LIMPIEZA (4/12/2026) =====
+   Son apartados de la misma app: cargan planta.css y planta-limpieza.css (letra Barlow, menú claro, grafito) y, al final,
+   esto, que solo quita lo que aún los hacía distintos. Solo cambia el aspecto. */
+
+/* el Toolbox tiene sus propios nombres de colores (azul): que usen los de Limpieza */
+:root,:root[data-sec]{--navy:var(--acc);--navy-2:var(--acc);--blue:var(--acc);--blue-soft:var(--acc-soft);--card:var(--surf);--muted:var(--mut);
+  --ok-soft:var(--ok-bg);--warn-soft:var(--warn-bg);--bad-soft:var(--bad-bg)}
+
+/* títulos de las tarjetas como en Limpieza: letra estrecha y sin MAYÚSCULAS */
+.hd h2,.card .hd h2{text-transform:none!important;letter-spacing:0!important;font-family:var(--titulo)!important;font-weight:700!important;font-size:20px!important}
+.grp{text-transform:none!important;letter-spacing:0!important;font-size:14px!important}
+#app .h2{text-transform:none!important;letter-spacing:0!important;font-family:var(--titulo);font-weight:700;font-size:20px;color:var(--ink)!important}
+
+/* cabecera del Toolbox como la de Limpieza: título con la letra estrecha y botones grises (sin azul) */
+.top h1{font-family:var(--titulo)!important;font-weight:700!important;font-size:22px!important;letter-spacing:0!important}
+@media (min-width:760px){.top{padding-top:6px!important;padding-bottom:6px!important;min-height:52px;box-sizing:border-box}.top .ib{height:36px}}
+html:has(script[data-app="toolbox"]) .top{background:var(--surf)!important;color:var(--ink)!important;border-bottom:1px solid var(--line)}
+html:has(script[data-app="toolbox"]) .top .ib{background:var(--surf)!important;color:var(--ink)!important;border:1px solid var(--btnb)!important}
+
+/* menú de la izquierda: igual que el de Limpieza (arriba en blanco, sin «CIE»; al pasar, texto oscuro) */
+@media (min-width:760px){
+  .cie-side::before{color:transparent!important;border-bottom-color:transparent!important}
+  .cie-side a:hover{color:var(--nav-ink)!important}
+  .cie-side a[aria-current=page]{background:var(--acc)!important;color:var(--acc-ink)!important}
+  .cie-sub button{color:var(--nav-ink)!important}
+  .cie-sub button:hover{color:var(--nav-ink)!important}
+  .cie-sub button[aria-current]{background:var(--acc-soft)!important;color:var(--ink)!important}
+  /* con el menú a la izquierda, «‹ Limpieza» sobra (en el móvil se queda) */
+  html.con-cie-side .top #out{display:none!important}
+}
+
+/* Calendario: los meses con la letra de los títulos y sin azul (los colores de festivo, cierre, intensiva… se quedan:
+   son la leyenda) */
+.mes h4{color:var(--ink)!important;font-family:var(--titulo);font-weight:700;font-size:17px!important}
+.d.hoy::after{background:var(--acc)!important}

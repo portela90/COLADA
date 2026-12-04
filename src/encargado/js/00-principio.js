@@ -68,7 +68,7 @@ async function pinta(){const v=$("v");v.textContent="";
       inc:["rosa","Incidencias","Lo que ha pasado y cómo se ha resuelto",'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>'],
       ajustes:["gris","Ajustes","Checklist, avisos y quién es encargado",'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>']}[S.tab]||["ambar","Encargado","",""];
     const sub=!esJefe()&&SUB_ENC.includes(S.tab);
-    v.appendChild(cabeceraPg({ruta:["Encargado",sub?{t:"Hoy",fn:()=>{S.tab="hoy";ls.set("enc.tab","hoy");pinta();window.scrollTo(0,0);}}:null],titulo:C[1],sub:C[2],color:C[0],icono:C[3]?svgPg(C[3]):null,vista:v}));}
+    v.appendChild(cabeceraPg({ruta:["Limpieza CIE","Encargado",sub?{t:"Hoy",fn:()=>{S.tab="hoy";ls.set("enc.tab","hoy");pinta();window.scrollTo(0,0);}}:null],titulo:C[1],sub:C[2],color:C[0],icono:C[3]?svgPg(C[3]):null,vista:v}));}
   if(!esJefe()&&SUB_ENC.includes(S.tab)){ /* secciones abiertas desde Hoy: botón para volver */
     v.appendChild(el("button",{class:"btn sec peq",style:"margin-bottom:10px",text:"‹ Hoy",onclick:()=>{S.tab="hoy";ls.set("enc.tab","hoy");pinta();window.scrollTo(0,0);}})); }
   ({hoy:vHoy,inicio:vInicio,excel:vExcel,check:vCheck,inc:vInc,ajustes:vAjustes})[S.tab](v);}
