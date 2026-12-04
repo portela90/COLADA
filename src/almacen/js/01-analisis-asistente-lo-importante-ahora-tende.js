@@ -170,6 +170,8 @@ function tareasHoy(){const hy=hoy(),R=prevTodo(),S=R.S;const ir=(t,fn)=>()=>{irA
   const prevP=R.arts.filter(x=>x.pedir>0&&!(x.a.pedido));if(prevP.length)T("info","Pedido previsto hasta fin de "+nomMes(S.mesSig)+": "+prevP.length+" artículos",prevP.slice(0,4).map(x=>x.a.desc+" "+fmtN(x.pedir)).join(", ")+(prevP.length>4?"…":""),"Ver previsión",ir("repo",()=>{draft.rv="prev";render(true);}));
   {const fl=faltaLectHoy();if(fl.length&&new Date().getHours()>=10)T("warn","Falta la lectura de los contadores de aceite",fl.join(" y ")+" · hoy","Apuntar",()=>formLect(fl[0]));
     cotejoResumen().filter(x=>x.niv==="bad").forEach(x=>T("bad","Desfase entre cambios de aceite y contadores",x.t,"Ver",()=>dlg("Cotejo con los cambios de GRG",[cotejoUI()],[{t:"Cerrar",cls:"sec"}])));
+    /* 4/12/2026: GRG de abajo por rellenar y bidones que toca cambiar hoy (esa misma mañana) */
+    try{avisosNiveles().forEach(x=>{T(x.niv,x.txt,x.det,"Ver niveles",ir("quim",()=>setTimeout(()=>{const c=document.getElementById("cardNiveles");if(c)c.scrollIntoView({block:"start"});},100)));tareas[tareas.length-1].pri=true;});}catch(e){}
     const RC=rarosCont(3);if(RC.length)T("bad","Consumo raro de aceite o glicol",RC.map(t=>nomCont(t.k)+" "+t.n+(t.raro==="baja"?" (el contador baja)":" ("+fmtL(t.lpd)+"/día)")).join(", "),"Ver",()=>informeCont());}
   try{const DV=calcDesv(),nd=DV.L.filter(d=>!d.just);guardaDesvSemana(DV);if(nd.length)T(nd.some(d=>d.niv==="bad")?"bad":"warn",nd.length+(nd.length===1?" desviación de consumo":" desviaciones de consumo")+" la "+semTxt(DV.W0),nd.slice(0,4).map(d=>d.tit+" ("+TIPO_D[d.tipo][0].toLowerCase()+")").join(", ")+(nd.length>4?"…":""),"Ver",ir("desv"),el("div",{class:"chips",style:"margin-top:4px"},nd.slice(0,6).map(d=>el("button",{type:"button",class:"chip",text:"🔎 "+d.tit,onclick:()=>investigarDesv(d)}))));}catch(e){}
   try{const S=recuentoSemana();if(S.length)T("info","Recuento de la semana: "+S.length+(S.length===1?" artículo":" artículos")+" por contar",S.slice(0,4).map(x=>(TEC(x.a.fam)?nomBT(x.a):x.a.desc)+" ("+x.l.nom.replace(/^Almacén (de )?/,"")+")").join(", ")+(S.length>4?"…":""),"Contar",()=>formRecuento(S));}catch(e){}
@@ -180,7 +182,8 @@ function tareasHoy(){const hy=hoy(),R=prevTodo(),S=R.S;const ir=(t,fn)=>()=>{irA
   const nN=(typeof notas!=="undefined"&&notas)?notas.length:0;if(nN)T("info",nN+" notas sin procesar","Apuntadas durante el día","Procesar",ir("rap"));
   try{evalReglas().forEach(x=>T(x.niv,x.txt,x.det,x.btn,x.fn));}catch(e){}
   presuAvisos().forEach(x=>T(x.niv,x.txt,x.det,"Ver",()=>{try{localStorage.setItem("alm.hoyMas","1");}catch(e){}if(tab!=="res")irA("res");else render(true);setTimeout(()=>{const p=$("presu");if(p)p.scrollIntoView({block:"start"});},120);}));
-  const ord={bad:0,warn:1,info:2};tareas.sort((a,b)=>ord[a.niv]-ord[b.niv]);
+  /* los de hoy sin falta (GRG de abajo, bidones) van los primeros de su color, para que no queden en «Ver más» */
+  const ord={bad:0,warn:1,info:2};tareas.sort((a,b)=>(ord[a.niv]-ord[b.niv])||((b.pri?1:0)-(a.pri?1:0)));
   return{hy,R,S,ir,tareas,T,crit,pedir,retr,AJ,bajar,pend,prep,ejP,prevP,nN};}
 /* área de cada aviso de Hoy: su color y su icono, los mismos que en el resto de la app.
    Primero por el título (p. ej. «no cuadran» es de stock aunque nombre pistones), luego por el detalle. */
