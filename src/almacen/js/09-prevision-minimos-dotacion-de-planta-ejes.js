@@ -284,7 +284,34 @@ function formEje(e,mod){const x=e?Object.assign({},e):{mod:mod||"",num:"",marcad
     if(e){try{await updEje(e,{marcado:!!x.marcado,obs:(x.obs||"").trim()||null});toast("Eje guardado");}catch(er){toast("No se pudo guardar");return false;}return;}
     const n=parseInt(x.num,10);if(!x.mod){toast("Elige el modelo");return false;}if(!(n>0)){toast("Pon el número");return false;}
     const cod=x.mod+"-"+n;if(ejes.some(z=>z.cod===cod)){toast("Ya existe el eje "+cod);return false;}
-    try{await db.doc("ejes/"+docId(cod)).set({cod,mod:x.mod,num:n,estado:"planta",marcado:!!x.marcado,obs:(x.obs||"").trim()||null,alta:hoy()});toast("Eje "+cod+" dado de alta");}catch(er){toast("No se pudo guardar");return false;}}}]);}
+    /* 4/12/2026: el documento del eje nuevo nunca pisa el de uno dado de baja con el mismo código */
+    const alta=async()=>{const usados=new Set(ejes.concat(ejesBaja).map(z=>z.id));let id=docId(cod),k=2;while(usados.has(id))id=docId(cod)+"-"+(k++);
+      await db.doc("ejes/"+id).set({cod,mod:x.mod,num:n,estado:"planta",marcado:!!x.marcado,obs:(x.obs||"").trim()||null,alta:hoy()});toast("Eje "+cod+" dado de alta");};
+    const bj=ejesBaja.find(z=>z.cod===cod);
+    if(bj){setTimeout(()=>confirmar("¿Usar el código "+cod+"?","Era de un eje dado de baja"+(bj.baja?" el "+fmtF(bj.baja):"")+". Se libera: el de baja pasa a llamarse «"+codBaja(cod,bj.baja||hoy())+"» con toda su historia y el nuevo "+cod+" empieza sin reparaciones.","Liberar y dar de alta",async()=>{
+        try{const nv=await liberarCodEje(bj,bj.baja||hoy());await updEje(bj,{codOrig:cod,cod:nv});await alta();}catch(er){toast("No se pudo guardar");}}),0);return;}
+    try{await alta();}catch(er){toast("No se pudo guardar");return false;}}}]);}
+/* 4/12/2026: dar de baja un eje (sin arreglo, roto, perdido) y, si se quiere, liberar su código para un eje nuevo.
+   Liberar = el eje de baja y toda su historia (reparaciones, recuperados en planta) pasan a llamarse «COD (baja dd/mm/aaaa)».
+   Así el eje nuevo que lleve ese código empieza limpio y la historia del viejo no se pierde (no se borra nada). */
+const codBaja=(cod,f)=>cod+" (baja "+fmtF(f)+")";
+async function liberarCodEje(e,f){const viejo=e.codOrig||e.cod,nuevo=codBaja(viejo,f||e.baja||hoy());
+  const R=todasRep().filter(r=>r.eje===viejo);if(R.length)await updReps(R.map(r=>[r,{eje:nuevo,ejeCod:viejo}]));
+  if(ejeRecup().some(x=>x.eje===viejo)){cat.ejeRecup=ejeRecup().map(x=>x.eje===viejo?Object.assign({},x,{eje:nuevo,ejeCod:viejo}):x);await saveCat();}
+  return nuevo;}
+function bajaEje(e,despues){const x={f:hoy(),mot:"Sin arreglo",lib:true};
+  dlg("Dar de baja "+e.cod,[
+    el("p",{class:"sub",text:"Para un eje que ya no sirve: sin arreglo, roto o perdido. Deja de contar en planta y en el taller. Su historia (reparaciones, coste) se queda guardada. Si pide visto bueno, saldrá en «Por aprobar»."}),
+    fld("Fecha",inp("bjF",x.f,v=>x.f=v,{type:"date"})),
+    fld("Motivo",inp("bjM",x.mot,v=>x.mot=v,{autocomplete:"off"})),
+    el("label",{class:"chk"},[el("input",{type:"checkbox",id:"bjL",checked:true,onchange:ev=>x.lib=ev.target.checked}),"Liberar el código "+e.cod+" para un eje nuevo"]),
+    el("p",{class:"hint",text:"Si lo liberas, este eje pasa a llamarse «"+codBaja(e.cod,x.f)+"» con toda su historia, y el código "+e.cod+" queda libre: el eje nuevo que lo lleve empieza sin reparaciones."})],
+    [{t:"Cancelar",cls:"sec"},{t:"Dar de baja",fn:async()=>{const mot=(x.mot||"").trim();if(!mot){toast("Pon el motivo");return false;}const f=x.f||hoy();
+      try{const ab=abiertaDe(e.cod);if(ab)await updReps([[ab,{res:"anulada",rec:f,obs:"Baja: "+mot}]]);
+        const p={estado:"baja",baja:f,motivoBaja:mot,cont:f};
+        if(x.lib){p.codOrig=e.cod;p.cod=await liberarCodEje(e,f);}
+        await updEje(e,p);toast(x.lib?e.cod+" de baja: el código queda libre":e.cod+" de baja");}catch(er){toast("No se pudo dar de baja");return false;}
+      if(despues)despues();}}]);}
 const docId=cod=>"e-"+cod.replace(/"/g,"q").replace(/[^A-Za-z0-9_\-.~:@+]/g,"_");
 function fichaEje(e){const f={f:hoy(),desp:"",alb:"",res:"ok",obs:"",maq:e.maq||(maqsDeEje(e).length===1?maqsDeEje(e)[0]:"")};const ab=abiertaDe(e.cod);const[et,ec]=EST_E[e.estado]||["—","na"];
   const body=[el("div",{},[el("span",{class:"pill "+ec,text:et})," ",el("span",{class:"sub",text:[ejeRef(e),e.marcado?"Código grabado":"Sin grabar",ultAlb(e.cod)?"Albarán de la última reparación: "+ultAlb(e.cod):null,obsE(e)].filter(Boolean).join(" · ")})])];
@@ -323,9 +350,10 @@ function fichaEje(e){const f={f:hoy(),desp:"",alb:"",res:"ok",obs:"",maq:e.maq||
   const repN=[hist.length?el("div",{class:"tw"},el("table",{},[el("thead",{},el("tr",{},[el("th",{text:"Enviado"}),el("th",{text:"Recibido"}),el("th",{text:"Máquina"}),el("th",{text:"Desperfecto"}),el("th",{text:"Albarán"}),el("th",{text:""})])),
     el("tbody",{},hist.map(r=>el("tr",{},[el("td",{class:"num",text:fmtF(r.env)}),el("td",{class:"num",text:r.res?fmtF(r.rec):(r.rec?"prev. "+fmtF(r.rec):"—")}),el("td",{text:maqRep(r)||"—"}),el("td",{},[el("div",{text:r.desp||"—"}),r.nook?el("div",{class:"sub",text:"NO-OK "+fmtF(r.dev)+(r.obs?": "+r.obs:"")}):null]),el("td",{class:"num",text:r.alb||"—"}),
       el("td",{},r.res==="ok"?el("span",{class:"pill ok",text:"OK"}):r.res==="anulada"?el("span",{class:"pill na",text:"Anulada"}):r.res?el("span",{class:"pill na",text:"Cerrada"}):el("span",{class:"pill warn",text:"Abierta"}))])))])):el("p",{class:"hint",text:"Sin reparaciones."})];
+  if(!window.SOLO_CONSULTA)acts.unshift({t:"Dar de baja…",cls:"sec",fn:()=>{setTimeout(()=>bajaEje(e,()=>render(true)),0);}});
   acts.unshift({t:"Editar",cls:"sec",fn:()=>{setTimeout(()=>formEje(e),0);}});acts.unshift({t:"🔎 Investigar",cls:"sec",fn:()=>{const h=hoy();investigar({t:"Eje "+e.cod,eje:e.cod,fam:"Reparación de ejes",d0:sumaDias(h,-364),d1:h,per:"los últimos 12 meses"},{intro:introEje(e)});return false;}});acts.forEach(x=>{if(x.cls==="sec"||x.t==="Editar")return;});
   const coste=hist.reduce((t,r)=>t+(r.res==="ok"?(costeRep(r).v||0):0),0);const m=modelo(e.mod);
-  objPage({notas:"eje_"+e.cod,cambios:q=>q.or("doc.eq."+qv("e-"+e.cod)+",despues->>eje.eq."+qv(e.cod)+",antes->>eje.eq."+qv(e.cod)),tipo:"Eje",ruta:["Ejes",m?m.ref:e.mod],titulo:e.cod,sub:[ejeRef(e),e.estado==="planta"&&e.maq?"Puesto en la "+e.maq:null].filter(Boolean).join(" · "),estado:[et,ec],
+  objPage({notas:"eje_"+(e.codOrig||(e.id!==docId(e.cod)?e.id:e.cod)),cambios:q=>q.or("doc.eq."+qv(e.id)+",despues->>eje.eq."+qv(e.cod)+",antes->>eje.eq."+qv(e.cod)),tipo:"Eje",ruta:["Ejes",m?m.ref:e.mod],titulo:e.cod,sub:[ejeRef(e),e.estado==="planta"&&e.maq?"Puesto en la "+e.maq:null].filter(Boolean).join(" · "),estado:[et,ec],
     kpis:ab&&ab.env?[ab.traer?["Pedido hace",diasPedido(ab)+" días",diasPedido(ab)>limPedido()?"neg":""]:["En el taller sin pedir",String(diasAb(ab)||0)+" días"],["Esta reparación",costeRep(ab).v?eur(costeRep(ab).v)+(+ab.imp>0?"":" (aprox.)"):"sin precio"],["Reparaciones hechas",String(hist.filter(r=>r.res==="ok").length)],["Coste total hecho",coste?eur(coste):"0 €"]]
       :[["Veces en el taller",String(hist.filter(r=>r.env&&r.res!=="anulada").length)],["Ha costado",coste?eur(coste):"0 €"],["Días fuera de la planta",String(hist.filter(r=>r.res==="ok").reduce((t,r)=>t+(diasFuera(r)||0),0))],
         (()=>{const u=hist.filter(r=>r.res==="ok"&&r.rec).map(r=>r.rec).sort().pop();return["Lleva funcionando",u?dias(u,hoy())+" días":"—"];})()],
