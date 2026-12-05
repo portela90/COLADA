@@ -139,8 +139,11 @@ async function leeDoc(col,id){const C=P+col,k="d:"+C+"/"+id,ap=d=>d?{data:OFF.ap
     if(d===undefined&&!OFF.cola().some(o=>o.col===C&&o.id===id))throw e;return ap(d||null);}}
 const rpc=async(f,a)=>{noConsulta();let r=await sb.rpc(f,a);if(r.error&&esPermiso(r.error)){try{await sb.auth.refreshSession();}catch(_){}r=await sb.rpc(f,a);}if(r.error)throw r.error;marcaGuardado();};
 /* apuntes (añadir, quitar o cambiar líneas): sin red se guardan en la cola y se envían al volver */
+/* mes cerrado (5/12/2026): la base de datos no deja tocar un mes cerrado. No es un fallo de la app: no se apunta en
+   los errores y el aviso que sale es el de la base de datos («Noviembre de 2026 está cerrado…») */
+const esCandado=e=>{const m=String((e&&e.message)||e||"");if(!/está cerrado: no se puede/.test(m))return false;window.__candadoMsg={t:Date.now(),msg:m};e.candado=true;return true;};
 const rpcQ=async(f,a)=>{noConsulta();try{if(!navigator.onLine)throw new TypeError("offline");await rpc(f,a);OFF.red(true);}
-  catch(e){if(!OFF.esRed(e)){if(window.reportarError)reportarError(e,"guardar "+f+" "+a.p_col);throw e;}OFF.red(false);await OFF.encola({fn:f,args:a,col:a.p_col,id:a.p_id,desc:sinP(a.p_col)+" "+a.p_id});recargar([a.p_col]);}};
+  catch(e){if(!OFF.esRed(e)){if(!esCandado(e)&&window.reportarError)reportarError(e,"guardar "+f+" "+a.p_col);throw e;}OFF.red(false);await OFF.encola({fn:f,args:a,col:a.p_col,id:a.p_id,desc:sinP(a.p_col)+" "+a.p_id});recargar([a.p_col]);}};
 const sinRed=()=>new Error("Sin conexión: esto se podrá guardar cuando vuelva la red. Los consumos y apuntes sí se guardan sin red.");
 /* si la sesión del móvil se estaba renovando, la base no sabe quién es y rechaza el guardado («row-level security»):
    se renueva la sesión y se intenta otra vez antes de dar el error */
@@ -152,7 +155,7 @@ const escribe=async(fn,auto)=>{noConsulta();if(!navigator.onLine)throw sinRed();
   const una=async()=>{const r=await fn();if(r&&r.error)throw r.error;return r;};
   try{let r;try{r=await una();}catch(e){if(!esPermiso(e))throw e;try{await sb.auth.refreshSession();}catch(_){}r=await una();}
     OFF.red(true);if(!auto)marcaGuardado();return r;}
-  catch(e){if(OFF.esRed(e)){OFF.red(false);throw sinRed();}if(window.reportarError)reportarError(e,"guardar documento");throw e;}};
+  catch(e){if(OFF.esRed(e)){OFF.red(false);throw sinRed();}if(!esCandado(e)&&window.reportarError)reportarError(e,"guardar documento");throw e;}};
 OFF.ejecutor=op=>rpc(op.fn,op.args);OFF.alVaciar=cols=>recargar(cols);
 const db={
   /* en el Almacén cada apunte guarda quién lo ha hecho («por») */
