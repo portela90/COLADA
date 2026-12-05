@@ -9,7 +9,7 @@ function aprLista(){const c=aprCfg(),L=[];if(!c.quien||!c.quien.length)return L;
     L.push({k:"mov:"+m.id,txt:"Salida de "+fmtN(+m.cant||0)+" "+(a.ud||"")+" · "+a.desc+" · "+eur(Math.round(eu)),det:m.maq?"para la "+maqN(m.maq):m.nave?"para la "+m.nave:null,
       quien:m.por||null,f:m.f,apr:m.apr||null,m,ir:()=>{if(typeof fichaProd==="function")fichaProd(a.id);}});});
   if(c.baja_eje!==false)ejesBaja.forEach(e=>{const f=e.baja||null;if(!f||f<desde)return;
-    L.push({k:"eje:"+e.cod,txt:"Baja del eje "+(e.codOrig||e.cod),det:[e.motivoBaja,e.obs].filter(Boolean).join(" · ")||null,quien:e.por||null,f,apr:e.apr||null,e,ir:()=>irA("ejes")});});
+    L.push({k:"eje:"+e.cod,txt:"Baja del eje "+(e.codOrig||e.cod),det:[e.motivoBaja,e.maqBaja?"quitado de la "+e.maqBaja:null,e.obs].filter(Boolean).join(" · ")||null,quien:e.por||null,f,apr:e.apr||null,e,ir:()=>irA("ejes")});});
   return L.sort((a,b)=>(b.f||"").localeCompare(a.f||""));}
 let _APR=null;
 const APR=()=>_APR||(_APR=Aprob({titulo:"Por aprobar",toast:t=>toast(t),cfg:aprCfg,lista:aprLista,puede:()=>!window.SOLO_CONSULTA,alCambiar:()=>render(true),

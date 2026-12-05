@@ -184,7 +184,7 @@ function tarjetaPend(){const L=ejePend();if(!L.length)return null;
     el("div",{class:"lst"},L.slice().sort((a,b)=>a.f.localeCompare(b.f)).map(p=>el("div",{class:"it",style:"cursor:default;flex-wrap:wrap"},[el("span",{class:"stripe "+(p.motivo===AGARR?"warn":"bad")}),
       el("div",{class:"ppal"},[el("div",{class:"t1",text:p.maq+" · "+((p.mods||[]).join(" / ")||"modelo sin saber")}),el("div",{class:"t2",text:motTxt(p)+(p.nota&&p.motivo!=="OTRO"?" · "+p.nota:"")+" · desde el "+fmtF(p.f)+(p.manual?" · sin número todavía":" · ya se ha puesto otro eje de planta")})]),
       el("div",{class:"pend-acc"},[el("button",{type:"button",class:"btn sec peq",text:"No hay que repararlo",onclick:()=>(p.motivo===AGARR?(t,m,b,fn)=>confirmarSaca(t,m,b,{maq:p.maq,diam:p.diam,pend:p.id},fn):confirmar)("¿Quitar de la lista?","El eje de la "+p.maq+" no se manda a reparar y vuelve a contar como disponible en planta. No cuenta como recuperado.","Quitar",async()=>{cat.ejePend=ejePend().filter(x=>x.id!==p.id);cat.ejeSinRep=(cat.ejeSinRep||[]).concat([{id:p.id,pist:p.pist||null,f:hoy()}]).slice(-300);await saveCat();render(true);})}),el("button",{type:"button",class:"btn sec peq",text:"Recuperado en planta",onclick:()=>(p.motivo===AGARR?(t,m,b,fn)=>confirmarSaca(t,m,b,{maq:p.maq,diam:p.diam,pend:p.id},fn):confirmar)("¿Recuperado en planta?","El eje de la "+p.maq+" se ha arreglado aquí: vuelve a contar como disponible y suma en «Recuperados en planta» (ahorro).","Recuperado",async()=>{if(p.motivo===AGARR)await contarAgarr("rec");cat.ejeRecup=ejeRecup().concat([{id:uid(),f:hoy(),fPist:p.f,maq:p.maq,mods:p.mods||[],motivo:p.motivo||null,pend:p.id,pist:p.pist||null}]);cat.ejePend=ejePend().filter(x=>x.id!==p.id);await saveCat();render(true);})}),
-        typeof aveDePend==="function"&&!window.SOLO_CONSULTA?el("button",{type:"button",class:"btn sec peq",text:aveDePend(p)?"Ver avería":"Avería",onclick:()=>averiaDesdePend(p)}):null,el("button",{type:"button",class:"btn peq",text:"Poner número y preparar",onclick:()=>prepararPend(p)})])]))),
+        typeof aveDePend==="function"&&!window.SOLO_CONSULTA?el("button",{type:"button",class:"btn sec peq",text:aveDePend(p)?"Ver avería":"Avería",onclick:()=>averiaDesdePend(p)}):null,window.SOLO_CONSULTA?null:el("button",{type:"button",class:"btn sec peq",text:"Dar de baja…",onclick:()=>formBajaEje({pend:p})}),el("button",{type:"button",class:"btn peq",text:"Poner número y preparar",onclick:()=>prepararPend(p)})])]))),
     el("details",{style:"padding:8px 14px"},[el("summary",{class:"hint",style:"cursor:pointer;font-weight:600",text:"¿Cómo funciona la cuarentena?"}),el("p",{class:"hint",text:"Los pones tú con «Poner eje en cuarentena» o salen solos al apuntar un cambio de pistón por rotura, por pistón agarrotado o cuando el pistón queda puesto en el eje. Mientras estén aquí cuentan como un eje menos en planta. De los agarrotados se recupera en planta un "+Math.round(tasaRecup()*100)+" % (se va ajustando con lo que marcas)."})])]);}
 async function updReps(list){const g={};list.forEach(([r,p])=>{(g[r.y]=g[r.y]||[]).push([r.id,p]);});
   for(const y of Object.keys(g)){if(db.itemsPatchId){await db.itemsPatchId("rep",y,g[y].map(([id,pt])=>Object.assign({},pt,{id})));continue;}const ref=db.doc("rep/"+y),sn=await ref.get();if(!sn.exists)continue;const m=new Map(g[y]);
@@ -299,19 +299,52 @@ async function liberarCodEje(e,f){const viejo=e.codOrig||e.cod,nuevo=codBaja(vie
   const R=todasRep().filter(r=>r.eje===viejo);if(R.length)await updReps(R.map(r=>[r,{eje:nuevo,ejeCod:viejo}]));
   if(ejeRecup().some(x=>x.eje===viejo)){cat.ejeRecup=ejeRecup().map(x=>x.eje===viejo?Object.assign({},x,{eje:nuevo,ejeCod:viejo}):x);await saveCat();}
   return nuevo;}
-function bajaEje(e,despues){const x={f:hoy(),mot:"Sin arreglo",lib:true};
-  dlg("Dar de baja "+e.cod,[
-    el("p",{class:"sub",text:"Para un eje que ya no sirve: sin arreglo, roto o perdido. Deja de contar en planta y en el taller. Su historia (reparaciones, coste) se queda guardada. Si pide visto bueno, saldrá en «Por aprobar»."}),
-    fld("Fecha",inp("bjF",x.f,v=>x.f=v,{type:"date"})),
-    fld("Motivo",inp("bjM",x.mot,v=>x.mot=v,{autocomplete:"off"})),
-    el("label",{class:"chk"},[el("input",{type:"checkbox",id:"bjL",checked:true,onchange:ev=>x.lib=ev.target.checked}),"Liberar el código "+e.cod+" para un eje nuevo"]),
-    el("p",{class:"hint",text:"Si lo liberas, este eje pasa a llamarse «"+codBaja(e.cod,x.f)+"» con toda su historia, y el código "+e.cod+" queda libre: el eje nuevo que lo lleve empieza sin reparaciones."})],
-    [{t:"Cancelar",cls:"sec"},{t:"Dar de baja",fn:async()=>{const mot=(x.mot||"").trim();if(!mot){toast("Pon el motivo");return false;}const f=x.f||hoy();
-      try{const ab=abiertaDe(e.cod);if(ab)await updReps([[ab,{res:"anulada",rec:f,obs:"Baja: "+mot}]]);
-        const p={estado:"baja",baja:f,motivoBaja:mot,cont:f};
-        if(x.lib){p.codOrig=e.cod;p.cod=await liberarCodEje(e,f);}
-        await updEje(e,p);toast(x.lib?e.cod+" de baja: el código queda libre":e.cod+" de baja");}catch(er){toast("No se pudo dar de baja");return false;}
-      if(despues)despues();}}]);}
+/* motivos de baja (5/12/2026): se elige uno y, si no es ninguno, «Otro» y se escribe */
+const MOT_BAJA_EJE=["Cortado","Roto","Sin arreglo","Desgastado","Perdido"];
+/* da de baja un eje: cierra la reparación abierta, guarda fecha y motivo y, si se pide, libera su código */
+async function darBajaEje(e,f,mot,lib,maq){const ab=abiertaDe(e.cod);if(ab)await updReps([[ab,{res:"anulada",rec:f,obs:"Baja: "+mot}]]);
+  const p={estado:"baja",baja:f,motivoBaja:mot,cont:f};if(maq)p.maqBaja=maq;if(lib){p.codOrig=e.cod;p.cod=await liberarCodEje(e,f);}await updEje(e,p);}
+/* «Dar de baja…»: desde la ficha (o.e: el eje ya se sabe) o desde un eje en cuarentena (o.pend: hay que decir qué eje es) */
+function bajaEje(e,despues){formBajaEje({e,despues});}
+function formBajaEje(o){const pend=o.pend||null,ag=!!(pend&&pend.motivo===AGARR);
+  const x={f:hoy(),mot:pend?"Cortado":"Sin arreglo",otro:"",lib:true,eje:o.e?o.e.cod:"",saca:null,d:(pend&&pend.diam)||""};
+  /* ejes que pueden ser el de la cuarentena: los de ese modelo (y los que valen por él) que están en planta */
+  let lista=[];if(pend){const cs=new Set();(pend.mods||[]).forEach(c=>{const m=modelo(c);if(m)grupoEje(m).forEach(z=>cs.add(z.cod));});
+    lista=ejes.filter(z=>z.estado==="planta"&&(!cs.size||cs.has(z.mod))).sort((a,b)=>a.cod.localeCompare(b.cod,"es",{numeric:true}));
+    const puesto=ejeEnMaq(pend.maq);if(puesto)x.eje=puesto.cod;}
+  const resumen=el("p",{class:"banner w",style:"margin:0"});
+  const motTxtB=()=>x.mot==="Otro"?(x.otro||"").trim():x.mot;
+  const pinta=()=>{const c=(x.eje||"").trim();resumen.textContent=c?"Se da de baja el eje "+c+(pend?" (quitado de la "+pend.maq+")":"")+" el "+fmtF(x.f||hoy())+(motTxtB()?" · "+motTxtB():"")+". "+
+      (x.lib?"Pasa a llamarse «"+codBaja(c,x.f||hoy())+"» con toda su historia y el código "+c+" queda libre para un eje nuevo.":"Su código no se libera."):"Elige qué eje es.";};
+  const otroBox=el("div",{style:"display:"+(x.mot==="Otro"?"block":"none")},[fld("Escribe el motivo",inp("bjO",x.otro,v=>{x.otro=v;pinta();},{autocomplete:"off",placeholder:"p. ej. se dobló al desmontarlo"}))]);
+  const segM=el("div",{class:"seg sel",role:"group","aria-label":"Motivo de la baja",style:"flex-wrap:wrap"},MOT_BAJA_EJE.concat(["Otro"]).map(m=>el("button",{type:"button","aria-pressed":String(x.mot===m),text:m,onclick:ev=>{x.mot=m;
+    segM.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b===ev.currentTarget)));otroBox.style.display=m==="Otro"?"block":"none";if(m==="Otro")setTimeout(()=>{const i=document.getElementById("bjO");if(i)i.focus();},0);pinta();}})));
+  /* eje agarrotado: ¿se ha sacado el pistón? (como en «No hay que repararlo») */
+  const dBox=el("div",{style:"display:none;gap:8px"},[fld("Ø del pistón",sel("bjD",[["","Elige"]].concat(DIAM.map(d=>[d,d])),x.d,v=>x.d=v))]);
+  const segP=ag?el("div",{class:"seg",role:"group","aria-label":"¿Se ha sacado el pistón?"},[[true,"Sí, lo hemos sacado"],[false,"No, se va con el eje"]].map(([k,tx])=>el("button",{type:"button","aria-pressed":"false",text:tx,onclick:ev=>{x.saca=k;
+    segP.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b===ev.currentTarget)));dBox.style.display=k?"grid":"none";}}))):null;
+  const dl=pend?el("datalist",{id:"lBjE"},lista.map(z=>el("option",{value:z.cod}))):null;
+  pinta();
+  dlg(pend?"Dar de baja el eje de la "+pend.maq:"Dar de baja "+o.e.cod,[
+    el("p",{class:"sub",text:pend?"Para un eje de la cuarentena que ya no sirve (cortado, roto…). Sale de la cuarentena y deja de contar en planta. Su historia se queda guardada. Saldrá en «Por aprobar» para el visto bueno.":
+      "Para un eje que ya no sirve: cortado, roto o sin arreglo. Deja de contar en planta y en el taller. Su historia (reparaciones, coste) se queda guardada. Saldrá en «Por aprobar» para el visto bueno."}),
+    pend?fld("¿Qué eje es?",inp("bjE",x.eje,v=>{x.eje=v.trim();pinta();},{list:"lBjE",autocomplete:"off",placeholder:lista[0]?"p. ej. "+lista[0].cod:"código del eje"})):null,dl,
+    fld("Fecha",inp("bjF",x.f,v=>{x.f=v;pinta();},{type:"date"})),
+    el("div",{class:"sub",style:"font-weight:600",text:"Motivo"}),segM,otroBox,
+    ag?el("div",{class:"sub",style:"font-weight:600",text:"Tenía el pistón agarrotado: ¿lo habéis podido sacar?"}):null,segP,dBox,
+    el("label",{class:"chk"},[el("input",{type:"checkbox",id:"bjL",checked:true,onchange:ev=>{x.lib=ev.target.checked;pinta();}}),"Liberar el código para un eje nuevo"]),
+    resumen],
+    [{t:"Cancelar",cls:"sec"},{t:"Dar de baja",cls:"peligro",fn:async()=>{const mot=motTxtB();if(!mot){toast(x.mot==="Otro"?"Escribe el motivo":"Elige el motivo");return false;}
+      const e=o.e||ejes.find(z=>norm(z.cod)===norm(x.eje||""));if(!e){toast(x.eje?"El eje "+x.eje+" no existe":"Elige qué eje es");return false;}
+      if(pend&&e.estado!=="planta"){toast(e.cod+" no está en planta");return false;}
+      if(ag&&x.saca===null){toast("Di si habéis sacado el pistón");return false;}if(ag&&x.saca&&!x.d){toast("Elige el Ø del pistón");return false;}
+      const f=x.f||hoy(),cod=e.cod;
+      try{await darBajaEje(e,f,mot,x.lib,pend?pend.maq:null);
+        if(pend){cat.ejePend=ejePend().filter(z=>z.id!==pend.id);
+          if(ag&&x.saca)cat.pusados={ev:puEv().concat([{id:uid(),ts:Date.now(),por:(window.yoNombre&&window.yoNombre())||"",t:"saca",f:hoy(),nv:puNave({maq:pend.maq}),d:x.d,n:1,maq:pend.maq||null,pend:pend.id}])};
+          await saveCat();}
+        toast(x.lib?cod+" de baja: el código queda libre":cod+" de baja");}catch(er){toast("No se pudo dar de baja");return false;}
+      if(o.despues)o.despues();else render(true);}}]);}
 const docId=cod=>"e-"+cod.replace(/"/g,"q").replace(/[^A-Za-z0-9_\-.~:@+]/g,"_");
 function fichaEje(e){const f={f:hoy(),desp:"",alb:"",res:"ok",obs:"",maq:e.maq||(maqsDeEje(e).length===1?maqsDeEje(e)[0]:"")};const ab=abiertaDe(e.cod);const[et,ec]=EST_E[e.estado]||["—","na"];
   const body=[el("div",{},[el("span",{class:"pill "+ec,text:et})," ",el("span",{class:"sub",text:[ejeRef(e),e.marcado?"Código grabado":"Sin grabar",ultAlb(e.cod)?"Albarán de la última reparación: "+ultAlb(e.cod):null,obsE(e)].filter(Boolean).join(" · ")})])];
