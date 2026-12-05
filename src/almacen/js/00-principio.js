@@ -47,7 +47,7 @@ const fmtN=n=>(Math.round(n*100)/100).toLocaleString("es-ES",{maximumFractionDig
 const parseN=s=>{const n=parseFloat(String(s).trim().replace(",","."));return isFinite(n)?n:NaN;};
 const MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 const fmtMes=m=>{const[y,mm]=m.split("-");return MESES[+mm-1]+" "+y;};
-function toast(t){if(window.SOLO_CONSULTA&&/^No se pudo guardar|^No se ha podido guardar/.test(String(t)))t="Tu usuario es de solo consulta: puedes ver todo, pero no cambiar nada.";const o=$("toast");if(o)o.remove();const n=el("div",{id:"toast",role:"status",text:t});document.body.appendChild(n);setTimeout(()=>n.remove(),2600);}
+function toast(t){const ck=window.__candadoMsg;if(ck&&Date.now()-ck.t<4000&&/^No se (ha podido|pudo)/.test(String(t)))t=ck.msg;if(window.SOLO_CONSULTA&&/^No se pudo guardar|^No se ha podido guardar/.test(String(t)))t="Tu usuario es de solo consulta: puedes ver todo, pero no cambiar nada.";const o=$("toast");if(o)o.remove();const n=el("div",{id:"toast",role:"status",text:t});document.body.appendChild(n);setTimeout(()=>n.remove(),2600);}
 function fld(l,inp,hid){return el("label",{hidden:hid},[l,inp]);}
 function sel(id,opts,val,onch,ph){const s=el("select",{id},(ph!=null?[el("option",{value:"",text:ph})]:[]).concat(opts.map(o=>Array.isArray(o)?el("option",{value:o[0],text:o[1]}):o)));s.value=val||"";if(onch)s.addEventListener("change",()=>onch(s.value));return s;}
 function inp(id,val,onin,extra){const i=el("input",Object.assign({id,value:val==null?"":val},extra||{}));if(onin)i.addEventListener("input",()=>onin(i.value));return i;}
@@ -175,18 +175,27 @@ async function listaGuarda(path,fn){const ref=db.doc(path),sn=await ref.get();co
   if(db.itemsAdd&&db.itemsPatchId&&db.itemsDelId){const VM=new Map(V.map(x=>[x.id,x])),NM=new Map(N.map(x=>[x.id,x]));const add=N.filter(x=>!VM.has(x.id)),del=V.filter(x=>!NM.has(x.id)).map(x=>x.id),ch=N.filter(x=>VM.has(x.id)&&JSON.stringify(VM.get(x.id))!==JSON.stringify(x));
     if(add.length)await db.itemsAdd(col,id,add);if(ch.length)await db.itemsPatchId(col,id,ch);if(del.length)await db.itemsDelId(col,id,del);}
   else await ref.set({items:N});return N;}
-async function addMov(rec){rec.id=rec.id||uid();rec.ts=Date.now();if(db.itemsAdd){await db.itemsAdd("mov",mesDe(rec.f),[rec]);return rec;}const ref=db.doc("mov/"+mesDe(rec.f)),sn=await ref.get();
+/* ===== CIERRE DE MES (5/12/2026), como en Coladas =====
+   Con el mes cerrado (cat.candado[«AAAA-MM»]) no se puede apuntar, cambiar ni borrar nada con fecha de ese mes:
+   movimientos y cambios de pistón. Las correcciones se apuntan con fecha de hoy. Sí se puede completar lo que no cambia
+   cantidades (nota de un movimiento, motivo o responsable de un cambio de pistón, marcas de SAP). Se puede reabrir. */
+const mesCerrado=m=>!!(cat&&cat.candado&&cat.candado[m]);
+function chkCandado(fs){const c=[...new Set((fs||[]).filter(Boolean).map(mesDe))].filter(mesCerrado);if(!c.length)return;
+  const nm=MESES[+c[0].slice(5,7)-1]+" de "+c[0].slice(0,4);const msg=nm.charAt(0).toUpperCase()+nm.slice(1)+" está cerrado: no se puede apuntar, cambiar ni borrar nada con fecha de ese mes. Apunta la corrección con fecha de hoy.";
+  window.__candadoMsg={t:Date.now(),msg};toast(msg);const e=new Error(msg);e.candado=true;throw e;}
+const SIN_CANTIDAD=new Set(["nota","apr","sap","sapF","revisado","rev","just","motivo","resp","por","alb"]);
+async function addMov(rec){chkCandado([rec.f]);rec.id=rec.id||uid();rec.ts=Date.now();if(db.itemsAdd){await db.itemsAdd("mov",mesDe(rec.f),[rec]);return rec;}const ref=db.doc("mov/"+mesDe(rec.f)),sn=await ref.get();
   const items=sn.exists?(sn.data().items||[]).slice():[];items.push(rec);await ref.set({items});return rec;}
-async function delMov(id,f){if(db.itemsDelId){await db.itemsDelId("mov",mesDe(f),[id]);return;}const ref=db.doc("mov/"+mesDe(f)),sn=await ref.get();if(!sn.exists)return;
+async function delMov(id,f){chkCandado([f]);if(db.itemsDelId){await db.itemsDelId("mov",mesDe(f),[id]);return;}const ref=db.doc("mov/"+mesDe(f)),sn=await ref.get();if(!sn.exists)return;
   await ref.set({items:(sn.data().items||[]).filter(x=>x.id!==id)});}
-async function addPists(list){const g={};list.forEach(r=>{r.id=r.id||uid();r.ts=Date.now();(g[r.f.slice(0,4)]=g[r.f.slice(0,4)]||[]).push(r);});for(const k of Object.keys(g)){if(db.itemsAdd)await db.itemsAdd("pist",k,g[k]);else{const ref=db.doc("pist/"+k),sn=await ref.get();await ref.set({items:(sn.exists?(sn.data().items||[]):[]).concat(g[k])});}}}
-async function addPist(rec){rec.id=uid();rec.ts=Date.now();if(db.itemsAdd){await db.itemsAdd("pist",rec.f.slice(0,4),[rec]);return;}const ref=db.doc("pist/"+rec.f.slice(0,4)),sn=await ref.get();
+async function addPists(list){chkCandado(list.map(r=>r.f));const g={};list.forEach(r=>{r.id=r.id||uid();r.ts=Date.now();(g[r.f.slice(0,4)]=g[r.f.slice(0,4)]||[]).push(r);});for(const k of Object.keys(g)){if(db.itemsAdd)await db.itemsAdd("pist",k,g[k]);else{const ref=db.doc("pist/"+k),sn=await ref.get();await ref.set({items:(sn.exists?(sn.data().items||[]):[]).concat(g[k])});}}}
+async function addPist(rec){chkCandado([rec.f]);rec.id=uid();rec.ts=Date.now();if(db.itemsAdd){await db.itemsAdd("pist",rec.f.slice(0,4),[rec]);return;}const ref=db.doc("pist/"+rec.f.slice(0,4)),sn=await ref.get();
   const items=sn.exists?(sn.data().items||[]).slice():[];items.push(rec);await ref.set({items});}
 /* borrar un movimiento: si es la salida de un cambio de pistón, se borra también el cambio (si no, seguiría saliendo en el informe para Beatriz) */
 const pistDeMov=id=>todosPist().find(p=>p.movId===id);
 const txtBorraMov=m=>{const p=pistDeMov(m.id);return p?" También se borra el cambio de pistón ("+p.diam+" en "+maqN(p.maq)+"), así no sale en el informe para "+destPist().nom.split(" ")[0]+"."+(typeof avisoSAPBorrar==="function"?avisoSAPBorrar(p):""):"";};
 async function borraMov(m){const p=pistDeMov(m.id);if(p)await delPist(p);else await delMov(m.id,m.f);}
-async function delPist(p){if(db.itemsDelId)await db.itemsDelId("pist",p.f.slice(0,4),[p.id]);else{const ref=db.doc("pist/"+p.f.slice(0,4)),sn=await ref.get();if(!sn.exists)return;
+async function delPist(p){chkCandado([p.f]);if(db.itemsDelId)await db.itemsDelId("pist",p.f.slice(0,4),[p.id]);else{const ref=db.doc("pist/"+p.f.slice(0,4)),sn=await ref.get();if(!sn.exists)return;
   await ref.set({items:(sn.data().items||[]).filter(x=>x.id!==p.id)});}if(p.movId)await delMov(p.movId,p.f);try{await quitarPendPist(p.id);}catch(e){}}
 
 /* ---------- dialogs ---------- */

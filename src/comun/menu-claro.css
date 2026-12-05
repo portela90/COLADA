@@ -1,0 +1,24 @@
+/* ===== MENÚ CLARO EN EL ORDENADOR Y EL IPAD: COLADAS Y ALMACÉN (5/12/2026) =====
+   Lo que pidió Cristian: el menú de la izquierda claro, como en Limpieza (antes era gris oscuro).
+   Fondo blanco con una raya a la derecha, letras gris oscuro y la pantalla abierta en grafito con letras blancas.
+   Va el ÚLTIMO, solo en Coladas y Almacén y solo con pantalla ancha (en el móvil no cambia nada).
+   En modo oscuro el menú se queda oscuro, como en Limpieza. Solo cambia el aspecto. */
+@media (min-width:800px) and (min-height:560px){
+  :root,:root[data-sec]{--nav-bg:#FFFFFF;--nav-ink:#1E2A32;--nav-mut:#5F6B74;--nav-hov:#F1F3F5;--nav-sel:#1E2A32;--nav-sel-ink:#FFFFFF;--nav-raya:var(--line)}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]),:root[data-sec]:not([data-theme="light"]){--nav-bg:#0B1115;--nav-ink:#B9C5CC;--nav-mut:#7D8B94;--nav-hov:#22303A;--nav-sel:#2E3B44;--nav-sel-ink:#FFFFFF;--nav-raya:transparent}}
+  :root[data-theme="dark"],:root[data-theme="dark"][data-sec]{--nav-bg:#0B1115;--nav-ink:#B9C5CC;--nav-mut:#7D8B94;--nav-hov:#22303A;--nav-sel:#2E3B44;--nav-sel-ink:#FFFFFF;--nav-raya:transparent}
+
+  #app>nav#tabs{border-right:1px solid var(--nav-raya)!important}
+  /* el nombre de arriba («MAPRI», «Almacén») */
+  #app>nav#tabs::before{color:var(--nav-ink)!important;border-bottom:0!important}
+  /* botones: al pasar el ratón, gris muy claro con las mismas letras; la pantalla abierta, en grafito */
+  #app>nav#tabs button:hover,
+  #app>nav#tabs:not(:has(.menu-pc))>button:hover,
+  #app>nav#tabs .menu-pc button:hover{background:var(--nav-hov)!important;color:var(--nav-ink)!important}
+  #app>nav#tabs button[aria-selected="true"],
+  #app>nav#tabs:not(:has(.menu-pc))>button[aria-selected="true"],
+  #app>nav#tabs .menu-pc button[aria-current="page"],
+  #app>nav#tabs .menu-pc button[aria-current="page"]:hover{background:var(--nav-sel)!important;color:var(--nav-sel-ink)!important;font-weight:600!important}
+  #app>nav#tabs .menu-gt{color:var(--nav-mut)!important}
+  #app>nav#tabs button:focus-visible{outline:2px solid var(--acc)!important;outline-offset:1px}
+}

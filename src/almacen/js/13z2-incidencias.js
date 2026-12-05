@@ -87,6 +87,7 @@ function incForm(x0){const ed=!!x0;const s=ed?JSON.parse(JSON.stringify(x0)):{f:
         if(!d){toast("Escribe qué es cada línea escrita a mano");return false;}if(!(q>0)){toast("Pon la cantidad de «"+d+"»");return false;}
         lin.push({k:"m",desc:d,cant:q,pu:isFinite(p)&&p>0?p:0});}}
     if(!lin.length){toast("Añade al menos una línea con lo que se ha perdido");return false;}
+    try{if((x0&&ed&&(x0.lin||[]).some(l=>l.movId))||lin.some(l=>l.k==="a"))chkCandado([ed?x0.f:null,s.f]);}catch(e){return false;}
     try{const id=ed?x0.id:uid();
       /* fotos */
       let fotos=(s.fotos||[]).slice();if(assets&&files.length){for(const f of files){try{const b=await comprimir(f);const r=await assets.upload(b);fotos.push(r.id);}catch(e){toast("Una foto no se ha podido subir");}}}
@@ -113,6 +114,7 @@ function incFicha(x){x=(INC||[]).find(z=>z.id===x.id)||x;const puede=!window.SOL
     (x.fotos||[]).length?fotos:null].filter(Boolean);
   const acts=[{t:"Cerrar",cls:"sec"},{t:"Excel",cls:"sec",fn:async()=>{await incExcel([x],"Incidencia "+fmtF(x.f)+" "+incTipo(x));return false;}},{t:"PDF",cls:"sec",fn:()=>{incImprimir([x],incTipo(x)+" · "+fmtF(x.f));return false;}}];
   if(puede)acts.push({t:"Borrar",cls:"sec peligro",fn:()=>{setTimeout(()=>confirmar("¿Borrar esta incidencia?","Se borra la incidencia y el material del almacén vuelve al stock.","Borrar",async()=>{
+      try{if((x.lin||[]).some(l=>l.movId))chkCandado([x.f]);}catch(e){return false;}
       try{for(const l of (x.lin||[]))if(l.movId)try{await delMov(l.movId,x.f);}catch(e){}await incGuarda(L=>L.filter(z=>z.id!==x.id));toast("Incidencia borrada");render(true);}catch(e){toast("No se pudo borrar");return false;}}),0);}},
     {t:"Corregir",fn:()=>{setTimeout(()=>incForm(x),0);}});
   dlg(incTipo(x)+" · "+fmtF(x.f),body,acts);const box=[...document.querySelectorAll(".dlg")].pop();if(box)box.classList.add("dlg-ancho");}

@@ -88,6 +88,7 @@ function comprimir(file){return new Promise(res=>{const img=new Image(),u=URL.cr
 function vHist(v,soloT){const h=draft.hm;const hT=soloT||h.tipo;const ms=Object.keys(meses).filter(k=>meses[k].length).sort().reverse();
   if(!h.mes||!ms.includes(h.mes))h.mes=ms.includes(mesDe(hoy()))?mesDe(hoy()):(ms[0]||mesDe(hoy()));
   const list=(meses[h.mes]||[]).filter(m=>!hT||m.tipo===hT).slice().sort((x,y)=>(y.f+"|"+y.ts).localeCompare(x.f+"|"+x.ts));
+  if(!soloT&&!window.SOLO_CONSULTA)v.appendChild(cierreMesUI(h.mes));
   /* en Consumo la tarjeta sale recogida: se despliega al tocar el título y entonces salen los filtros */
   const ab=!soloT||!!h.ab;
   const tit=soloT?el("h2",{},el("button",{type:"button",class:"hist-tg",id:"hTg","aria-expanded":String(ab),onclick:()=>{h.ab=!h.ab;render(true);}},
@@ -386,7 +387,7 @@ async function guardarPist(){const d=draft.p;if(!db){toast("No se puede guardar 
     try{await ejePendDe([rec]);}catch(e){}toast("Cambio registrado en "+maqN(d.maq));avPistAveria(rec);if(d.resp.trim())lsSet("alm.resp",d.resp.trim());lsSet("alm.dp",d.dest);Object.assign(d,{nota:"",cant:"1",motivo:"",smOk:false});
   }catch(e){toast("No se pudo guardar: "+(e&&e.message||"error"));}
   render(true);}
-async function addMovs(list){const g={};list.forEach(r=>{r.id=r.id||uid();r.ts=Date.now();(g[mesDe(r.f)]=g[mesDe(r.f)]||[]).push(r);});
+async function addMovs(list){chkCandado(list.map(r=>r.f));const g={};list.forEach(r=>{r.id=r.id||uid();r.ts=Date.now();(g[mesDe(r.f)]=g[mesDe(r.f)]||[]).push(r);});
   for(const k of Object.keys(g)){if(db.itemsAdd){await db.itemsAdd("mov",k,g[k]);continue;}const ref=db.doc("mov/"+k),sn=await ref.get();const items=sn.exists?(sn.data().items||[]).slice():[];await ref.set({items:items.concat(g[k])});}}
 function formRecuento(){const f={f:hoy(),alm:(cat.almacenes[0]||{}).id||"",c:{}};
   const almS=sel("rAlm",almOpts(),f.alm,x=>{f.alm=x;pinta();});
@@ -445,7 +446,7 @@ function cardComprasPist(re){const h=hoy(),k=draft.cpP||"mes";const y=h.slice(0,
       el("p",{class:"hint",style:"margin:0",text:"Al apuntar una entrada de pistones eliges si son nuevos o recuperados. Los que llegan de la recuperación (Pistones usados › Recibido) cuentan solos como recuperados. Ahorro = lo que costarían nuevos − lo que ha costado recuperarlos."})])]);}
 
 /* modificar un movimiento ya apuntado (fecha, artículo, almacén, cantidad, para quién, proveedor, albarán, nota y, en pistones, nuevos o recuperados) */
-async function patchMov(m,pt){if(db.itemsPatchId){await db.itemsPatchId("mov",mesDe(m.f),[Object.assign({},pt,{id:m.id})]);return;}
+async function patchMov(m,pt){if(Object.keys(pt||{}).some(k=>!SIN_CANTIDAD.has(k)&&JSON.stringify(pt[k]??null)!==JSON.stringify(m[k]??null)))chkCandado([m.f,pt.f]);if(db.itemsPatchId){await db.itemsPatchId("mov",mesDe(m.f),[Object.assign({},pt,{id:m.id})]);return;}
   const ref=db.doc("mov/"+mesDe(m.f)),sn=await ref.get();if(!sn.exists)return;await ref.set({items:(sn.data().items||[]).map(x=>x.id===m.id?Object.assign({},x,pt):x)});}
 function editMov(m0){const m=Object.assign({},m0),a0=art(m.art),ligado=!!pistDeMov(m.id)||!!m.trep;const v={f:m.f,art:m.art,alm:m.alm,dest:m.dest||"",cant:String(m.tipo==="ajuste"?(m.contado!=null?m.contado:""):m.cant),maq:paraVal(m),prov:m.prov||"",alb:m.alb||"",nota:m.nota||"",rec:esEntRec(m),resp:m.resp?String(m.resp):""};
   const box=el("div",{style:"display:grid;gap:10px"});
@@ -468,7 +469,7 @@ function editMov(m0){const m=Object.assign({},m0),a0=art(m.art),ligado=!!pistDeM
         if(m.tipo==="traslado"&&(!v.dest||v.dest===v.alm)){toast("Elige un destino distinto");return false;}Object.assign(pt,{art:v.art,alm:v.alm,cant:q});if(m.tipo==="traslado")pt.dest=v.dest;
         if(m.tipo==="salida"){pt.maq=null;pt.nave=null;pt.maqs=null;ponPara(pt,v.maq);}if(m.tipo==="entrada")pt.prov=v.prov||null;}
       pt.f=v.f;}
-    try{if(pt.f&&mesDe(pt.f)!==mesDe(m.f)){const nu=Object.assign({},m0,pt);Object.keys(nu).forEach(k=>{if(nu[k]==null)delete nu[k];});await delMov(m.id,m.f);await addMovs([nu]);}
+    try{if(pt.f&&mesDe(pt.f)!==mesDe(m.f)){chkCandado([m.f,pt.f]);const nu=Object.assign({},m0,pt);Object.keys(nu).forEach(k=>{if(nu[k]==null)delete nu[k];});await delMov(m.id,m.f);await addMovs([nu]);}
       else await patchMov(m,pt);}catch(e){toast("No se pudo guardar");return false;}
     toast("Movimiento modificado");render(true);}}]);}
 
@@ -485,3 +486,16 @@ async function guardaPistDesdeConsumo(d,a,q){try{const rec={f:d.f,maq:d.maq,diam
     Object.assign(d,{cant:"",nota:"",resp:"",rOk:false,sMot:"",mOk:false,sDest:""});avPistAveria(rec);}catch(e){toast("No se pudo guardar: "+(e&&e.message||"error"));}}
 const MOT_AV_P={"ROTURA":["Pistón roto",""],"PISTÓN AGARROTADO":["Pistón agarrotado",""],"TRABAJANDO SIN PISTONWAX":["Pistón dañado sin pistonwax","Trabajando sin pistonwax"],"FUGA DE AGUA":["Fuga de agua en el pistón",""]};
 function avPistAveria(rec){const x=MOT_AV_P[rec.motivo||""];if(!x)return;setTimeout(()=>preguntaAveria(rec.maq,{k:"p",id:rec.id,f:rec.f},x[0],x[1]),400);}
+
+/* franja del cierre de mes en el listado de movimientos: estado del mes elegido y «Cerrar» / «Reabrir» (5/12/2026) */
+const nomMesA=m=>{const s=MESES[+m.slice(5,7)-1]+" de "+m.slice(0,4);return s.charAt(0).toUpperCase()+s.slice(1);};
+function cierreMesUI(m){const C=(cat.candado||{})[m],act=mesDe(hoy());
+  if(!C&&m>=act)return el("div");
+  const cerrar=()=>confirmar("Cerrar "+nomMesA(m).toLowerCase(),"Cuando esté cerrado no se podrá apuntar, cambiar ni borrar nada con fecha de "+nomMesA(m).toLowerCase()+": ni movimientos ni cambios de pistón. Las correcciones se apuntan con fecha de hoy. Se puede reabrir si hace falta.","Cerrar el mes",async()=>{
+    cat.candado=Object.assign({},cat.candado,{[m]:{ts:new Date().toISOString(),por:(window.yoNombre&&window.yoNombre())||""}});await saveCat();toast(nomMesA(m)+" cerrado");render(true);});
+  const abrir=()=>confirmar("Reabrir "+nomMesA(m).toLowerCase(),"Se podrán cambiar sus movimientos y lo que pasaste en el informe de SAP puede dejar de coincidir. Hazlo solo para corregir un error, y vuelve a cerrarlo después.","Reabrir",async()=>{
+    const c=Object.assign({},cat.candado);delete c[m];cat.candado=c;await saveCat();toast(nomMesA(m)+" reabierto");render(true);});
+  return el("div",{class:"banner"+(C?" ok":" w"),id:"cierreMes",style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[
+    el("span",{style:"flex:1;min-width:200px"},C?[el("b",{text:"🔒 "+nomMesA(m)+" cerrado"}),document.createTextNode(" el "+fmtF(C.ts.slice(0,10))+(C.por?" por "+C.por:"")+". No se puede apuntar ni cambiar nada con fecha de este mes.")]
+      :[el("b",{text:nomMesA(m)+" sin cerrar. "}),document.createTextNode("Ciérralo cuando hayas pasado el informe de SAP: así no se podrá cambiar.")]),
+    el("button",{type:"button",class:"btn "+(C?"sec":"")+" peq",text:C?"Reabrir":"Cerrar "+MESES[+m.slice(5,7)-1],onclick:C?abrir:cerrar})]);}
