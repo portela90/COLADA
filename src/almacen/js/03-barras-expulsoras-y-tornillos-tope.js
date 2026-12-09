@@ -147,7 +147,8 @@ function histRev(a0){const a=revObj(a0.id);const A=revsDe(a);const R=A.slice().r
     r.gen?el("button",{type:"button",class:"btn sec peq",text:"Ver plano",onclick:()=>verPlanoGen(a,r)}):r.doc?el("button",{type:"button",class:"btn sec peq",text:"Ver plano",onclick:()=>abrirDoc(r.doc)}):null]);})),
     el("p",{class:"hint",text:"Las revisiones no se borran: así siempre se puede consultar qué plano había y cuándo cambió."})],[{t:"Cerrar",cls:"sec"}]);}
 /* ===== GENERADOR DE PLANOS DE BARRAS EXPULSORAS (se dibuja a partir de las medidas) ===== */
-const EXT_T={M16i:"Rosca interior M16",M20i:"Rosca interior M20",M16e:"Espárrago M16 × 140"};
+/* 9/12/2026: las BE-08 y BE-09 pasan a llevar rosca interior M12 */
+const EXT_T={M16i:"Rosca interior M16",M12i:"Rosca interior M12",M20i:"Rosca interior M20",M16e:"Espárrago M16 × 140"};
 const geoDef=g=>Object.assign({d:30,L:400,ext:"M16i",lr:25,ec:25,rd:"M20",nota:""},g||{});
 const geoTot=g=>(+g.L||0)+(+g.lr||0);
 function cotasGeo(g){g=geoDef(g);return[{n:"Longitud importante",v:g.L+" ±0.2"},{n:"Longitud total",v:String(geoTot(g))},{n:"Ø cuerpo",v:"Ø"+g.d+" ±0.25"},{n:"Rosca punta",v:g.rd+" × "+g.lr},{n:"Entrecaras",v:"e/c "+g.ec},{n:"Extremo",v:EXT_T[g.ext]||g.ext}];}
@@ -185,11 +186,11 @@ function svgBarra(a,rev,hist){const g=geoDef(rev.gen),esc=s=>String(s==null?"":s
   if(g.ext==="M16e"){const rs=8*s,xs=x0-140*s;S+=ln(xs+ch,y-rs,x0,y-rs,"g")+ln(xs+ch,y+rs,x0,y+rs,"g")+ln(xs,y-rs+ch,xs+ch,y-rs,"g")+ln(xs,y+rs-ch,xs+ch,y+rs,"g")+ln(xs,y-rs+ch,xs,y+rs-ch,"g")+ln(xs+ch,y-rs*0.82,x0,y-rs*0.82,"fino")+ln(xs+ch,y+rs*0.82,x0,y+rs*0.82,"fino")+ln(x0,y-r,x0,y+r,"g");
     S+=cotaV(xs-4,y-rs,y+rs,"M16",xs-0.5)+cotaH(xs,x0,y+r+12,"140",y+rs+1);
     S+=cotaV(X(22),y-r,y+r,"Ø"+d+" ±0.25",X(22));}
-  else{const ri=(g.ext==="M20i"?10:8)*s,pr=g.ext==="M20i"?35:30;S+=ln(x0,y-ri,x0+pr*s,y-ri,"oculta")+ln(x0,y+ri,x0+pr*s,y+ri,"oculta");
-    if(g.ext==="M16i"){S+=ln(x0+30*s,y-ri,x0+35*s,y,"oculta")+ln(x0+30*s,y+ri,x0+35*s,y,"oculta")+ln(x0,y-ri*0.8,x0+30*s,y-ri*0.8,"fino")+ln(x0,y+ri*0.8,x0+30*s,y+ri*0.8,"fino");
+  else{const ri=(g.ext==="M20i"?10:g.ext==="M12i"?6:8)*s,pr=g.ext==="M20i"?35:30;S+=ln(x0,y-ri,x0+pr*s,y-ri,"oculta")+ln(x0,y+ri,x0+pr*s,y+ri,"oculta");
+    if(g.ext==="M16i"||g.ext==="M12i"){S+=ln(x0+30*s,y-ri,x0+35*s,y,"oculta")+ln(x0+30*s,y+ri,x0+35*s,y,"oculta")+ln(x0,y-ri*0.8,x0+30*s,y-ri*0.8,"fino")+ln(x0,y+ri*0.8,x0+30*s,y+ri*0.8,"fino");
       S+=cotaH(x0,x0+30*s,y-r-9,"30",y-r)+cotaH(x0,x0+35*s,y-r-17,"35",y-r);}
     else{S+=ln(x0+pr*s,y-ri,x0+pr*s,y+ri,"oculta")+cotaH(x0,x0+pr*s,y-r-10,String(pr),y-r);}
-    S+=cotaV(x0-13,y-r,y+r,"Ø"+d+" ±0.25",x0-0.5)+cotaV(x0-5,y-ri,y+ri,g.ext==="M20i"?"M20":"M16",x0-0.5);}
+    S+=cotaV(x0-13,y-r,y+r,"Ø"+d+" ±0.25",x0-0.5)+cotaV(x0-5,y-ri,y+ri,g.ext==="M20i"?"M20":g.ext==="M12i"?"M12":"M16",x0-0.5);}
   /* eje */
   S+=ln((g.ext==="M16e"?x0-140*s:x0)-5,y,xe+3,y,"eje");
   /* cotas de longitud, como en los planos de CIE */
