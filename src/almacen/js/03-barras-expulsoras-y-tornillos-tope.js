@@ -15,6 +15,7 @@ function vBT(v,fijo){if(fijo&&draft.bt!==fijo){draft.bt=fijo;draft.btMaq="";}dra
   const bajo=A.filter(a=>{const n=nivel(a);return n==="bad"||n==="warn";});
   if(f==="horno"&&typeof cardTolvas==="function"){const ct=cardTolvas();if(ct)v.appendChild(ct);}
   if(f==="barra"&&typeof cardBrec==="function"){const cb=cardBrec();if(cb)v.appendChild(cb);}
+  if(f==="barra"&&typeof cardBrev==="function")v.appendChild(cardBrev());
   if(f==="horno"&&typeof limpPorRevisar==="function"){const G=limpPorRevisar();if(G.length)v.appendChild(el("div",{class:"banner w",style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[el("span",{text:G.length+(G.length===1?" cambio de horno de Limpieza por revisar":" cambios de horno de Limpieza por revisar")+" (rotura, atasco, fallo o fuga)."}),el("button",{type:"button",class:"btn peq",text:"Revisar",onclick:revisarLimpieza})]));}
   v.appendChild(el("dl",{class:"kpis num"},[["Referencias",String(A.length)],["En stock",fmtN(A.reduce((t,a)=>t+stockDe(a.id),0))+" ud"],["Para pedir",String(bajo.length)],["Cambios 30 días",fmtN(C30.reduce((t,m)=>t+(+m.cant||0),0))]].map(([a,b])=>el("div",{},[el("dt",{text:a}),el("dd",{text:b})]))));
   /* una acción principal, la entrada y el resto en «⋯ Más» (el lector de albaranes sigue aquí, escondido) */
