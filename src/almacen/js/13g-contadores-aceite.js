@@ -26,7 +26,9 @@ function tramos(n,k){const L=lectDe(n).filter(r=>r.c&&typeof r.c[k]==="number");
   return out;}
 const nomCont=k=>(CONT.find(c=>c[0]===k)||[k,k])[1];
 const fmtL=v=>(Math.round(v*10)/10).toLocaleString("es-ES")+" l";
-const faltaLectHoy=()=>{const h=hoy(),w=new Date(h+"T12:00:00").getDay();if(w===0||w===6)return[];return NAVES_CT.filter(n=>lectDe(n).length&&!lectDe(n).some(r=>r.f===h));};
+/* una lectura puede llevar solo el nivel de los GRG, sin contadores (9/12/2026): esas no cuentan como «lectura de contadores» */
+const conCont=r=>!!(r&&r.c&&Object.values(r.c).some(v=>typeof v==="number"));
+const faltaLectHoy=()=>{const h=hoy(),w=new Date(h+"T12:00:00").getDay();if(w===0||w===6)return[];return NAVES_CT.filter(n=>lectDe(n).some(conCont)&&!lectDe(n).some(r=>r.f===h&&conCont(r)));};
 function rarosCont(dias){const lim=sumaDias(hoy(),-(dias||7)),o=[];NAVES_CT.forEach(n=>CONT.forEach(([k])=>tramos(n,k).forEach(t=>{if(t.raro&&t.f>=lim)o.push(t);})));return o;}
 
 async function guardaLect(rec,viejo){const y=rec.f.slice(0,4);rec.id=rec.id||uid();rec.ts=Date.now();
@@ -35,7 +37,7 @@ async function guardaLect(rec,viejo){const y=rec.f.slice(0,4);rec.id=rec.id||uid
   const ref=db.doc("cont/"+y),sn=await ref.get();await ref.set({items:(sn.exists?(sn.data().items||[]):[]).concat([rec])});}
 
 /* lecturas raras antes de guardar: marca menos que antes, mucho más de lo normal o parece la de otro contador */
-function avisosLect(nave,fecha,vals){const L=lectDe(nave),ant=L.filter(r=>r.f<fecha).pop(),o=[];if(!ant)return o;
+function avisosLect(nave,fecha,vals){const L=lectDe(nave),ant=L.filter(r=>r.f<fecha&&conCont(r)).pop(),o=[];if(!ant)return o;
   const lab=Math.max(1,laborables(ant.f,fecha));
   CONT.forEach(([k,nom])=>{const x=vals[k];if(x==null||!isFinite(x))return;const pv=typeof ant.c[k]==="number"?ant.c[k]:null;if(pv==null)return;const d=Math.round((x-pv)*10)/10;
     const T=tramos(nave,k).filter(t=>t.dif>=0).slice(-20).map(t=>t.lpd).sort((a,b)=>a-b),med=T.length?T[Math.floor(T.length/2)]:null;
@@ -53,7 +55,7 @@ function avisosLect(nave,fecha,vals){const L=lectDe(nave),ant=L.filter(r=>r.f<fe
 /* apuntar las lecturas de una nave (o corregir las de un día) */
 function formLect(nave0,f0){const f={f:f0||hoy(),nave:nave0||(faltaLectHoy()[0]||NAVES_CT[0]),v:{}};
   const box=el("div",{style:"display:grid;gap:10px"});
-  const pinta=()=>{box.textContent="";const L=lectDe(f.nave),esta=L.find(r=>r.f===f.f),ant=L.filter(r=>r.f<f.f).pop();
+  const pinta=()=>{box.textContent="";const L=lectDe(f.nave),esta=L.find(r=>r.f===f.f),ant=L.filter(r=>r.f<f.f&&conCont(r)).pop();
     if(esta&&!f.cargada){CONT.forEach(([k])=>{if(typeof esta.c[k]==="number")f.v[k]=String(esta.c[k]).replace(".",",");});f.cargada=true;}
     box.appendChild(el("div",{class:"seg",role:"group","aria-label":"Nave"},NAVES_CT.map(n=>{const b=el("button",{type:"button","aria-pressed":String(f.nave===n),text:n});b.onclick=()=>{f.nave=n;f.v={};f.cargada=false;f.g={};f.gcarg=false;pinta();};return b;})));
     box.appendChild(el("p",{class:"hint",style:"margin:0",text:ant?"Lectura anterior: "+fmtF(ant.f)+(ant.por?" ("+ant.por+")":"")+". Escribe lo que marca ahora cada contador.":"Primera lectura de "+f.nave+": a partir de la siguiente ya se calculan los litros."}));
@@ -85,12 +87,12 @@ function formLect(nave0,f0){const f={f:f0||hoy(),nave:nave0||(faltaLectHoy()[0]|
         el("div",{class:"seg",role:"group"},[["c","Se ha cambiado"],["n","Solo apunto el nivel"]].map(([m,t])=>{const b=el("button",{type:"button","aria-pressed":String(g.m===m),text:t});b.onclick=()=>{g.m=m;pinta();};return b;}))]);
       if(g.m==="n")w.appendChild(nivel(k,"ar","GRG de arriba",cap));
       w.appendChild(nivel(k,"ab","GRG de abajo",cap));gb.appendChild(w);});
-    if(Object.keys(f.g).length)gb.appendChild(el("p",{class:"hint",style:"margin:0",text:"Mira la escala del lateral de cada GRG. Si se ha cambiado, solo hace falta el de abajo (el de arriba se cambia vacío)."}));
+    if(Object.keys(f.g).length)gb.appendChild(el("p",{class:"hint",style:"margin:0",text:"Mira la escala del lateral de cada GRG. Si se ha cambiado, solo hace falta el de abajo (el de arriba se cambia vacío). Si solo vienes a apuntar el nivel, puedes dejar los contadores en blanco."}));
     box.appendChild(gb);};
   pinta();
   dlg("Lectura de contadores",[fld("Fecha",inp("ctF",f.f,v=>{f.f=v;f.cargada=false;f.v={};f.g={};f.gcarg=false;pinta();},{type:"date",max:hoy()})),box],
     [{t:"Cancelar",cls:"sec"},{t:"Guardar",fn:async()=>{const c={};let n=0;for(const [k,nom] of CONT){const s=String(f.v[k]==null?"":f.v[k]).trim();if(!s)continue;const x=parseN(s);if(!isFinite(x)||x<0){toast("Lectura no válida en "+nom);return false;}c[k]=x;n++;}
-      if(!n){toast("Escribe al menos una lectura");return false;}
+      if(!n&&!Object.keys(f.g||{}).length){toast("Escribe al menos una lectura de un contador o el nivel de un GRG");return false;}
       {const AV=avisosLect(f.nave,f.f,c),firma=JSON.stringify([f.nave,f.f,c]);
         if(AV.length&&f.avisado!==firma){f.avisado=firma;let b=document.getElementById("ct-avisos");if(!b){b=el("div",{id:"ct-avisos",class:"banner b"});box.prepend(b);}
           b.textContent="";b.appendChild(el("b",{text:"Revisa antes de guardar:"}));AV.forEach(t=>b.appendChild(el("div",{text:"• "+t})));b.appendChild(el("div",{style:"margin-top:6px",text:"Si está bien, pulsa «Guardar» otra vez."}));
@@ -99,14 +101,14 @@ function formLect(nave0,f0){const f={f:f0||hoy(),nave:nave0||(faltaLectHoy()[0]|
         const ab=lee(g.ab);if(ab==null){toast("Pon cuánto tiene el GRG de abajo de "+nomCont(k)+" (en litros)");return false;}grg[k]={ab};
         if(g.m==="n"){const ar=lee(g.ar);if(ar==null){toast("Pon cuánto tiene el GRG de arriba de "+nomCont(k)+" (en litros)");return false;}grg[k].ar=ar;}}
       const esta=lectDe(f.nave).find(r=>r.f===f.f),rec={f:f.f,nave:f.nave,c};if(Object.keys(grg).length)rec.grg=grg;try{await guardaLect(rec,esta);}catch(e){toast("No se pudo guardar");return false;}
-      toast("Lecturas de "+f.nave+" guardadas");const otra=faltaLectHoy().filter(x=>x!==f.nave)[0];if(otra&&f.f===hoy())setTimeout(()=>confirmar("¿Seguimos con "+otra+"?","Falta apuntar hoy los contadores de "+otra+".","Apuntar "+otra,()=>formLect(otra)),400);render(true);}}]);}
+      toast(n?"Lecturas de "+f.nave+" guardadas":"Nivel de los GRG guardado");const otra=faltaLectHoy().filter(x=>x!==f.nave)[0];if(n&&otra&&f.f===hoy())setTimeout(()=>confirmar("¿Seguimos con "+otra+"?","Falta apuntar hoy los contadores de "+otra+".","Apuntar "+otra,()=>formLect(otra)),400);render(true);}}]);}
 
 /* tarjeta en Aceites, taladrinas y jabones */
 function cardContadores(){const h=hoy(),m0=h.slice(0,7)+"-01",falta=faltaLectHoy(),R=rarosCont(7);
-  const filas=[];NAVES_CT.forEach(n=>{const L=lectDe(n),u=L[L.length-1];
+  const filas=[];NAVES_CT.forEach(n=>{const L=lectDe(n).filter(conCont),u=L[L.length-1];
     CONT.forEach(([k,nom])=>{const T=tramos(n,k),t=T[T.length-1],mes=T.filter(x=>x.f>=m0&&x.dif>0).reduce((s,x)=>s+x.dif,0);
       filas.push(Object.assign([n,nom,u&&typeof u.c[k]==="number"?fmtN(u.c[k]):"—",t?(t.dif<0?"¿?":fmtL(t.dif)+(t.lab>1?" ("+t.lab+" d)":"")):"—",mes?fmtL(mes):"—",t&&t.raro?(t.raro==="baja"?"⚠ baja":"⚠ alto"):""],u&&!window.SOLO_CONSULTA?{__ir:()=>formLect(n,u.f)}:{}));});});
-  const ult=n=>{const L=lectDe(n),u=L[L.length-1];return u?fmtF(u.f)+(u.f===h?" (hoy)":""):"nunca";};
+  const ult=n=>{const L=lectDe(n).filter(conCont),u=L[L.length-1];return u?fmtF(u.f)+(u.f===h?" (hoy)":""):"nunca";};
   return el("section",{class:"card"+(R.length?" alerta":"")},[el("div",{class:"hd"},[el("h2",{text:"Contadores de aceite y glicol"}),el("span",{class:"der sub",text:NAVES_CT.map(n=>n.replace("Nave ","N")+": "+ult(n)).join(" · ")})]),
     el("div",{class:"bd",style:"display:grid;gap:10px"},[
       falta.length?el("div",{class:"banner w",text:"Falta la lectura de hoy de "+falta.join(" y ")+"."}):null,
@@ -338,7 +340,7 @@ function pantContadores(tab0,k0){const st=draft.ict=Object.assign({nave:"Nave 1"
     b.appendChild(el("div",{class:"pz-barra"},[segNave(true,pintaTodo),el("div",{class:"pz-acc"},[window.SOLO_CONSULTA?null:el("button",{type:"button",class:"btn",text:"Apuntar lecturas",onclick:()=>formLect(ns[0])}),
       el("button",{type:"button",class:"btn sec",text:"Excel",onclick:e=>excelCont(e.currentTarget)})])]));
     const D=CONT.map(([k,nom])=>Object.assign({k,nom},datosK(k,ns))),ac=D.filter(x=>x.k!=="gli");
-    const ult=ns.map(n=>{const L=lectDe(n);return L.length?L[L.length-1].f:null;}).filter(Boolean).sort()[0];const R=D.reduce((s,x)=>s+x.raros.length,0);
+    const ult=ns.map(n=>{const L=lectDe(n).filter(conCont);return L.length?L[L.length-1].f:null;}).filter(Boolean).sort()[0];const R=D.reduce((s,x)=>s+x.raros.length,0);
     const tM=ac.reduce((s,x)=>s+x.mes,0),tA=ac.reduce((s,x)=>s+x.ant,0);
     b.appendChild(pzCifras([["Aceite gastado en "+MESES[+mes.slice(5,7)-1],fmtL(tM),"los 4 grifos · "+MESES[+mesAnt.slice(5,7)-1]+": "+fmtL(tA),""],
       ["Aceite al día",fmtL(ac.reduce((s,x)=>s+(x.med||0),0)),"media por día laborable (30 días)",""],

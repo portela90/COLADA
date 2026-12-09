@@ -61,7 +61,7 @@ function pasoHecho(p){if(p.t==="cont"){const r=lectHoyDe(p.nave);return !!(r&&p.
 const pistHoy=p=>todosPist().filter(x=>puNave(x)===p.nv&&apuntadoHoy(x));
 function rondaEstado(){const P=rondaPasos();const h=P.filter(pasoHecho);return{P,n:h.length,tot:P.length,sig:P.find(p=>!pasoHecho(p))||null};}
 /* ---------- un paso ---------- */
-function cuerpoCont(p){const box=el("div",{style:"display:grid;gap:10px"});const L=lectDe(p.nave),ant=L.filter(r=>r.f<hoy()).pop();
+function cuerpoCont(p){const box=el("div",{style:"display:grid;gap:10px"});const L=lectDe(p.nave),ant=L.filter(r=>r.f<hoy()&&conCont(r)).pop();
   p.ks.forEach(k=>{const nom=nomCont(k),pv=ant&&typeof ant.c[k]==="number"?ant.c[k]:null,hecho=lectHoyDe(p.nave);const ya=hecho&&typeof hecho.c[k]==="number"?hecho.c[k]:null;
     const out=el("div",{class:"sub",style:"min-height:18px"});const st={v:ya!=null?String(ya).replace(".",","):"",ok:ya,av:null};
     const cuenta=x=>{if(pv==null)return"";const d=Math.round((x-pv)*10)/10,lab=Math.max(1,laborables(ant.f,hoy()));return"= "+fmtL(d)+(lab>1?" en "+lab+" días":"");};
