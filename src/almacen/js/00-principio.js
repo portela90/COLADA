@@ -184,7 +184,19 @@ function chkCandado(fs){const c=[...new Set((fs||[]).filter(Boolean).map(mesDe))
   const nm=MESES[+c[0].slice(5,7)-1]+" de "+c[0].slice(0,4);const msg=nm.charAt(0).toUpperCase()+nm.slice(1)+" está cerrado: no se puede apuntar, cambiar ni borrar nada con fecha de ese mes. Apunta la corrección con fecha de hoy.";
   window.__candadoMsg={t:Date.now(),msg};toast(msg);const e=new Error(msg);e.candado=true;throw e;}
 const SIN_CANTIDAD=new Set(["nota","apr","sap","sapF","revisado","rev","just","motivo","resp","por","alb"]);
-async function addMov(rec){chkCandado([rec.f]);rec.id=rec.id||uid();rec.ts=Date.now();if(db.itemsAdd){await db.itemsAdd("mov",mesDe(rec.f),[rec]);return rec;}const ref=db.doc("mov/"+mesDe(rec.f)),sn=await ref.get();
+/* ===== GASTADO AL REPONER (10/12/2026) =====
+   Lo que pidió Cristian: en los almacenes de producción nadie apunta lo que se gasta de algunas cosas (la manguera
+   reforzada, el filtro del cuadro eléctrico). Cuando se lleva material nuevo a un almacén de producción, se da por
+   gastado lo que quedaba allí. Se marca en la ficha del artículo («Se da por gastado al reponer»: a.gastaAlReponer).
+   Por cada traslado así se apunta antes una salida de lo que había en el destino (auto:"reponer", de: id del traslado);
+   al borrar el traslado se borra también esa salida. */
+function gastoAlReponer(list){const ya=new Set(list.filter(r=>r&&r.auto==="reponer").map(r=>r.art+"|"+r.alm)),out=[];
+  list.forEach(r=>{if(r&&r.tipo==="traslado"&&r.dest){const a=art(r.art),L=(cat.almacenes||[]).find(x=>x.id===r.dest);
+      if(a&&a.gastaAlReponer&&L&&L.tipo==="produccion"&&!ya.has(r.art+"|"+r.dest)){ya.add(r.art+"|"+r.dest);r.id=r.id||uid();
+        const q=+(r.f&&r.f<hoy()?stockA(r.art,r.dest,r.f):stockDe(r.art,r.dest))||0;
+        if(q>0)out.push({f:r.f,tipo:"salida",art:r.art,alm:r.dest,cant:q,nave:L.nave||undefined,auto:"reponer",de:r.id,nota:"Gastado al reponer: lo que quedaba en "+L.nom+" al traer material nuevo"});}}
+    out.push(r);});return out;}
+async function addMov(rec){{const L=gastoAlReponer([rec]);if(L.length>1){await addMovs(L);return rec;}}chkCandado([rec.f]);rec.id=rec.id||uid();rec.ts=Date.now();if(db.itemsAdd){await db.itemsAdd("mov",mesDe(rec.f),[rec]);return rec;}const ref=db.doc("mov/"+mesDe(rec.f)),sn=await ref.get();
   const items=sn.exists?(sn.data().items||[]).slice():[];items.push(rec);await ref.set({items});return rec;}
 async function delMov(id,f){chkCandado([f]);if(db.itemsDelId){await db.itemsDelId("mov",mesDe(f),[id]);return;}const ref=db.doc("mov/"+mesDe(f)),sn=await ref.get();if(!sn.exists)return;
   await ref.set({items:(sn.data().items||[]).filter(x=>x.id!==id)});}
@@ -194,7 +206,8 @@ async function addPist(rec){chkCandado([rec.f]);rec.id=uid();rec.ts=Date.now();i
 /* borrar un movimiento: si es la salida de un cambio de pistón, se borra también el cambio (si no, seguiría saliendo en el informe para Beatriz) */
 const pistDeMov=id=>todosPist().find(p=>p.movId===id);
 const txtBorraMov=m=>{const p=pistDeMov(m.id);return p?" También se borra el cambio de pistón ("+p.diam+" en "+maqN(p.maq)+"), así no sale en el informe para "+destPist().nom.split(" ")[0]+"."+(typeof avisoSAPBorrar==="function"?avisoSAPBorrar(p):""):"";};
-async function borraMov(m){const p=pistDeMov(m.id);if(p)await delPist(p);else await delMov(m.id,m.f);}
+async function borraMov(m){const p=pistDeMov(m.id);if(p)await delPist(p);else await delMov(m.id,m.f);
+  if(m.tipo==="traslado")for(const g of todosMov().filter(x=>x.auto==="reponer"&&x.de===m.id))await delMov(g.id,g.f);}
 async function delPist(p){chkCandado([p.f]);if(db.itemsDelId)await db.itemsDelId("pist",p.f.slice(0,4),[p.id]);else{const ref=db.doc("pist/"+p.f.slice(0,4)),sn=await ref.get();if(!sn.exists)return;
   await ref.set({items:(sn.data().items||[]).filter(x=>x.id!==p.id)});}if(p.movId)await delMov(p.movId,p.f);try{await quitarPendPist(p.id);}catch(e){}}
 

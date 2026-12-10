@@ -84,6 +84,7 @@ function formArticulo(a,pre){const x=a?JSON.parse(JSON.stringify(a)):Object.assi
     el("div",{class:"row"},[fld("Proveedor habitual",sel("aProv",provOpts(),x.prov,v=>x.prov=v,"—")),fld("Plazo de entrega (días)",inp("aPlazo",x.plazo,v=>x.plazo=v,{inputmode:"numeric",class:"num",placeholder:"Del proveedor"}))]),
     el("p",{class:"hint",text:"La app calcula sola cuándo y cuánto pedir con el consumo de los últimos 60 días y el plazo de entrega: avisa al llegar a mínimo + consumo durante el plazo, y pide lo que falta para eso. Ej.: mínimo 10, gasta 1 al día, plazo 5 días, hay 7 → pide 8. Si dejas el plazo vacío usa el del proveedor. El punto de pedido es opcional, para que avise antes."})];
   body.push(el("label",{class:"chk"},[el("input",{type:"checkbox",id:"aAvisa",checked:x.sinAviso!==true,onchange:e=>x.sinAviso=!e.target.checked}),"Avisar en Hoy cuando haya que pedirlo (quítalo en lo que no es crítico)"]));
+  body.push(el("label",{class:"chk"},[el("input",{type:"checkbox",id:"aGasta",checked:x.gastaAlReponer===true,onchange:e=>{if(e.target.checked)x.gastaAlReponer=true;else delete x.gastaAlReponer;}}),"Se da por gastado al reponer: al traer material nuevo a un almacén de producción, lo que quedaba allí se apunta como gastado"]));
   if(a)body.push(el("label",{class:"chk"},[el("input",{type:"checkbox",id:"aAct",checked:x.activo!==false,onchange:e=>x.activo=e.target.checked}),"Artículo activo"]));
   const acts=[{t:"Cancelar",cls:"sec"},{t:"Guardar",fn:async()=>{
     if(!x.desc.trim()){toast("Pon una descripción");return false;}

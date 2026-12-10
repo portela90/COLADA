@@ -401,7 +401,7 @@ async function guardarPist(){const d=draft.p;if(!db){toast("No se puede guardar 
     try{await ejePendDe([rec]);}catch(e){}toast("Cambio registrado en "+maqN(d.maq));avPistAveria(rec);if(d.resp.trim())lsSet("alm.resp",d.resp.trim());lsSet("alm.dp",d.dest);Object.assign(d,{nota:"",cant:"1",motivo:"",smOk:false});
   }catch(e){toast("No se pudo guardar: "+(e&&e.message||"error"));}
   render(true);}
-async function addMovs(list){chkCandado(list.map(r=>r.f));const g={};list.forEach(r=>{r.id=r.id||uid();r.ts=Date.now();(g[mesDe(r.f)]=g[mesDe(r.f)]||[]).push(r);});
+async function addMovs(list){list=gastoAlReponer(list);chkCandado(list.map(r=>r.f));const g={};list.forEach(r=>{r.id=r.id||uid();r.ts=Date.now();(g[mesDe(r.f)]=g[mesDe(r.f)]||[]).push(r);});
   for(const k of Object.keys(g)){if(db.itemsAdd){await db.itemsAdd("mov",k,g[k]);continue;}const ref=db.doc("mov/"+k),sn=await ref.get();const items=sn.exists?(sn.data().items||[]).slice():[];await ref.set({items:items.concat(g[k])});}}
 function formRecuento(){const f={f:hoy(),alm:(cat.almacenes[0]||{}).id||"",c:{}};
   const almS=sel("rAlm",almOpts(),f.alm,x=>{f.alm=x;pinta();});
