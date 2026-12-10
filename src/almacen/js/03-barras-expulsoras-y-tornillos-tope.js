@@ -107,8 +107,10 @@ function revBox(a){const R=revsDe(a),v=R[R.length-1],hy=hoy();
     el("div",{class:"gh",style:"border-radius:6px",text:"Plano"+(v?" · "+revTxt(v.n)+" vigente":" · sin subir")+(a.plano?" · nº "+a.plano:"")}),
     !esModelo(a)&&iny.length?el("p",{class:"sub",text:"Va en: "+iny.join(", ")}):null,!esModelo(a)&&a.notas?el("p",{class:"sub",text:a.notas}):null,
     reciente?el("div",{class:"banner",text:"Modificado hace "+dias(v.f,hy)+" días ("+fmtF(v.f)+"): "+v.cambio}):null,
-    v?el("div",{style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[v.gen?miniGen(a,v):v.doc?docThumb(v.doc):null,el("div",{class:"sub",text:revTxt(v.n)+" · "+fmtF(v.f)+(v.by?" · "+v.by:"")+(v.n>1?" · "+v.cambio:"")})]):el("p",{class:"hint",text:"Todavía no hay plano. Súbelo como Rev. 01."}),
+    v?el("div",{style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[v.gen?miniGen(a,v):v.doc?docThumb(v.doc):null,v.gen&&v.doc?docThumb(v.doc):null,el("div",{class:"sub",text:revTxt(v.n)+" · "+fmtF(v.f)+(v.by?" · "+v.by:"")+(v.n>1?" · "+v.cambio:"")})]):el("p",{class:"hint",text:"Todavía no hay plano. Súbelo como Rev. 01."}),
     v&&(v.cotas||[]).length?el("p",{class:"sub",text:"Cotas críticas: "+cotasTxt(v.cotas)}):null,
+    /* adjuntar la foto o el PDF del plano en papel a la revisión vigente, sin crear otra (10/12/2026) */
+    v&&v.gen&&!v.doc&&assets&&!window.SOLO_CONSULTA?subirDoc(async d=>{const z=revObj(a.id),r=z&&(z.revs||[]).find(q=>q.n===v.n);if(!r)return;r.doc=d;await saveCat();toast("Plano en papel adjuntado a la "+revTxt(v.n));reabreRev(a);},"Adjuntar la foto o el PDF del plano en papel (sin cambiar de revisión)"):null,
     el("div",{class:"acciones"},[(v&&v.gen)||(!v&&a.geo)?el("button",{type:"button",class:"btn sec peq",text:v?"Cambiar medidas (nueva revisión)":"Crear plano con las medidas",onclick:()=>{cerrarDlgs();formGeo(a,()=>reabreRev(a));}}):null,
       assets?el("button",{type:"button",class:"btn sec peq",text:v?(v.gen?"Marcar o subir otro plano":"Modificar plano (nueva revisión)"):"Subir plano (Rev. 01)",onclick:()=>{cerrarDlgs();formRev(a,()=>reabreRev(a));}}):null,
       R.length>1?el("button",{type:"button",class:"btn sec peq",text:"Historial ("+R.length+")",onclick:()=>{cerrarDlgs();histRev(a);}}):null])]);}
