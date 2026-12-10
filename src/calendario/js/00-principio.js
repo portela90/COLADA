@@ -1,7 +1,7 @@
 
 (function(){
 const URL_SB="https://uddejncrjcyyaxjocbpj.supabase.co",KEY="sb_publishable_UqnQLvLkCI0kk_y1KDt94Q_ccYmLw2i";
-const ERR={SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",NO_PERMISO:"No tienes permiso",NO_EXISTE:"Ese calendario ya no existe (puede que te hayan mandado uno nuevo)",YA_FIRMADO:"Ya estaba firmado",FIRMA_MAL:"La firma no vale, repítela",FALTA_COMENTARIO:"Escribe qué no te parece bien",FECHAS_MAL:"Las fechas están al revés",DEMASIADAS:"Demasiados días a la vez"};
+const ERR={DIAS_MAL:"Hay algún día con las horas mal (entre 0 y 24) o fuera del año",FALTAN_DATOS:"Elige al menos a un trabajador",SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",NO_PERMISO:"No tienes permiso",NO_EXISTE:"Ese calendario ya no existe (puede que te hayan mandado uno nuevo)",YA_FIRMADO:"Ya estaba firmado",FIRMA_MAL:"La firma no vale, repítela",FALTA_COMENTARIO:"Escribe qué no te parece bien",FECHAS_MAL:"Las fechas están al revés",DEMASIADAS:"Demasiados días a la vez"};
 const $=id=>document.getElementById(id);
 function el(t,a,k){const e=document.createElement(t);if(a)for(const x in a){const v=a[x];if(v==null||v===false)continue;if(x==="text")e.textContent=v;else if(x.startsWith("on"))e[x]=v;else e.setAttribute(x,v===true?"":v);}
   (Array.isArray(k)?k:k!=null?[k]:[]).flat(9).forEach(c=>{if(c==null||c===false)return;e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
@@ -31,7 +31,10 @@ const hoyISO=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOf
 const nom1=n=>(n||"").split(" ")[0];
 /* días que trabaja cada equipo */
 const trabajaEq=(eq,f)=>{const d=dowI(f);return eq==="Finde"?(d===0||d===6):(d>=1&&d<=5);};
-const TIPOS={festivo:["Festivo","#FAD4D1","#A3201A"],cierre:["Cierre de fábrica","#CFD8DC","#37474F"],intensiva:["Jornada intensiva","#FDE9B6","#8A5A00"],especial:["Horario especial","#D6E7FA","#1F4E79"]};
+const TIPOS={festivo:["Festivo","#FAD4D1","#A3201A"],puente:["Puente","#F6DDB8","#8A4B00"],cierre:["Cierre de fábrica","#CFD8DC","#37474F"],intensiva:["Jornada intensiva","#FDE9B6","#8A5A00"],especial:["Horario especial","#D6E7FA","#1F4E79"]};
+/* en el calendario de cada persona: los días que no trabaja y no son festivo ni puente */
+const TIPOS_P={festivo:TIPOS.festivo,puente:TIPOS.puente,cierre:TIPOS.cierre,descanso:["Descanso","#ECEFF1","#55636F"]};
+const TIPO_TXT=Object.assign({},TIPOS,TIPOS_P);
 const VAC=["Vacaciones","#CDEFD9","#17663A"];
 /* Domingo de Pascua (algoritmo de Gauss/Meeus) */
 function pascua(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;return iso(y,mes-1,dia);}
@@ -40,6 +43,38 @@ const DIAS_H=[["lunes","L"],["martes","M"],["miercoles","X"],["jueves","J"],["vi
 function horarioTxt(h){if(!h)return"";const g=[];DIAS_H.forEach(([k,l])=>{const t=(h[k]||[]).map(r=>r.join("-")).join(" y ");if(!t)return;const u=g[g.length-1];if(u&&u.t===t)u.d.push(l);else g.push({t,d:[l]});});
   return g.map(x=>(x.d.length>2?x.d[0]+"-"+x.d[x.d.length-1]:x.d.join(", "))+": "+x.t).join(" · ");}
 function enVac(vac,f){return (vac||[]).find(v=>f>=v.desde&&f<=v.hasta);}
+/* horas: 7.5 → «7,5» */
+const hTxt=n=>(Math.round((+n||0)*100)/100).toLocaleString("es-ES",{maximumFractionDigits:2});
+/* horas de un horario de un día ([["08:00","13:00"],["14:00","16:00"]] → 7) */
+const minT=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(t||"").trim());return m?+m[1]*60+ +m[2]:null;};
+function horasRangos(L){let h=0;(L||[]).forEach(r=>{const a=minT(r[0]),b=minT(r[1]);if(a!=null&&b!=null)h+=((b-a+1440)%1440)/60;});return Math.round(h*100)/100;}
+/* «07:00-14:00 y 15:00-17:00» → 9 */
+function horasTexto(t){const L=[];String(t||"").replace(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g,(_,a,b)=>{L.push([a,b]);return "";});return L.length?horasRangos(L):null;}
+/* horas de cada día de la semana según el horario (0=domingo) */
+function horasSemana(h){const K=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];return K.map(k=>horasRangos(h&&h[k]));}
+
+/* ---------- hoja del calendario de UNA persona (con las horas de cada día) ---------- */
+function hojaP(anio,mapa,vacDe,op){op=op||{};const h=hoyISO();
+  const box=el("div",{class:"meses"});
+  for(let m=0;m<12;m++){const g=el("div",{class:"g"});"LMXJVSD".split("").forEach(x=>g.appendChild(el("div",{class:"ds",text:x})));
+    const prim=iso(anio,m,1);const off=(dowI(prim)+6)%7;for(let i=0;i<off;i++)g.appendChild(el("span"));
+    const nd=new Date(Date.UTC(anio,m+1,0)).getUTCDate();
+    for(let d=1;d<=nd;d++){const f=iso(anio,m,d);const x=mapa[f],v=vacDe(f);
+      const cls=["d","dp"];if(v)cls.push("vac");else if(!x)cls.push("nolab");else cls.push(x.tipo==="trabaja"?"trab":x.tipo);
+      if(f===h)cls.push("hoy");if(op.tap)cls.push("tap");
+      const tit=v?"Vacaciones":!x?"No trabaja":x.tipo==="trabaja"?hTxt(x.horas)+" h":TIPO_TXT[x.tipo][0]+(x.nombre?": "+x.nombre:"");
+      g.appendChild(el(op.tap?"button":"span",{class:cls.join(" "),title:tit,"aria-label":fLarga(f)+": "+tit,onclick:op.tap?()=>op.tap(f):null},[
+        el("span",{text:String(d)}),x&&x.tipo==="trabaja"&&!v?el("small",{text:hTxt(x.horas)}):null]));}
+    box.appendChild(el("div",{class:"mes"},[el("h4",{text:MESES[m]}),g]));}
+  return box;}
+function leyendaP(){return el("div",{class:"ley"},[el("span",null,[el("i",{style:"background:#FBF7EE;border:1px solid #E5DCC8"}),"Trabaja (con sus horas)"])]
+  .concat(Object.values(TIPOS_P).concat([VAC]).map(([t,bg])=>el("span",null,[el("i",{style:"background:"+bg}),t])))
+  .concat([el("span",null,[el("i",{style:"background:#fff;border:1px solid #D6DEE6"}),"Libra"])]));}
+/* cuentas del año de una persona: horas, días de trabajo, festivos y puentes, vacaciones */
+function resumenP(anio,mapa,vac){let horas=0,lab=0,fes=0,vacN=0;
+  Object.keys(mapa).forEach(f=>{if(f<iso(anio,0,1)||f>iso(anio,11,31))return;const x=mapa[f],v=enVac(vac,f);
+    if(x.tipo==="trabaja"){if(v)vacN++;else{lab++;horas+=+x.horas||0;}}else if(x.tipo==="festivo"||x.tipo==="puente")fes++;});
+  return {horas:Math.round(horas*100)/100,lab,fes,vac:vacN};}
 
 /* ---------- hoja anual (pantalla) ---------- */
 function hoja(anio,eq,mapa,vac,op){op=op||{};const h=hoyISO();
@@ -49,7 +84,7 @@ function hoja(anio,eq,mapa,vac,op){op=op||{};const h=hoyISO();
     const nd=new Date(Date.UTC(anio,m+1,0)).getUTCDate();
     for(let d=1;d<=nd;d++){const f=iso(anio,m,d);const x=mapa[f],v=enVac(vac,f);
       const cls=["d"];if(!trabajaEq(eq,f))cls.push("nolab");if(x)cls.push(x.tipo);if(v&&!x)cls.push("vac");if(f===h)cls.push("hoy");if(op.sel&&op.sel(f))cls.push("sel");if(op.tap)cls.push("tap");
-      const tit=[x?TIPOS[x.tipo][0]+(x.nombre?": "+x.nombre:"")+(x.horario?" ("+x.horario+")":""):null,v?"Vacaciones":null].filter(Boolean).join(" · ");
+      const tit=[x?TIPO_TXT[x.tipo][0]+(x.nombre?": "+x.nombre:"")+(x.horario?" ("+x.horario+")":""):null,v?"Vacaciones":null].filter(Boolean).join(" · ");
       g.appendChild(el(op.tap?"button":"span",{class:cls.join(" "),title:tit||null,"aria-label":fLarga(f)+(tit?": "+tit:""),text:String(d),onclick:op.tap?()=>op.tap(f):null}));}
     box.appendChild(el("div",{class:"mes"},[el("h4",{text:MESES[m]}),g]));}
   return box;}
@@ -66,10 +101,11 @@ const tramoTxt=x=>x.desde===x.hasta?fTxt(x.desde):fTxt(x.desde)+" – "+fTxt(x.h
 async function pdfDe(lista){await cargaJS("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js","jspdf");
   const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
   const hex=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
-  lista.forEach((F,pi)=>{if(pi)doc.addPage();const D=F.datos,anio=D.anio,eq=D.equipo;const mapa={};(D.dias||[]).forEach(d=>mapa[d.fecha]=d);const vac=D.vac||[];
+  lista.forEach((F,pi)=>{if(pi)doc.addPage();const D=F.datos,anio=D.anio,eq=D.equipo,P=D.modo==="persona";const mapa={};(D.dias||[]).forEach(d=>mapa[d.fecha]=d);const vac=D.vac||[];
     doc.setFont("helvetica","bold");doc.setFontSize(15);doc.setTextColor(31,78,121);doc.text("Calendario laboral "+anio,12,13);
     doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(60,70,80);
-    doc.text([D.empresa,D.centro].filter(Boolean).join(" · ")+" · Equipo "+(eq==="Finde"?"fin de semana":"de semana"),12,18.5);
+    const RP=P?resumenP(anio,(()=>{const m={};(D.dias||[]).forEach(d=>m[d.fecha]=d);return m;})(),D.vac||[]):null;
+    doc.text([D.empresa,D.centro].filter(Boolean).join(" · ")+(P?" · "+hTxt(RP.horas)+" horas en "+RP.lab+" días de trabajo":" · Equipo "+(eq==="Finde"?"fin de semana":"de semana")),12,18.5);
     doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(22,33,44);doc.text(D.nombre||"",285,13,{align:"right"});
     doc.setFont("helvetica","normal");doc.setFontSize(8);const ht=horarioTxt(D.horario);if(ht)doc.text("Horario habitual: "+ht,285,18.5,{align:"right",maxWidth:150});
     /* 12 meses en 4 columnas x 3 filas */
@@ -79,17 +115,18 @@ async function pdfDe(lista){await cargaJS("https://cdnjs.cloudflare.com/ajax/lib
       doc.setFontSize(6.5);doc.setTextColor(122,136,150);"LMXJVSD".split("").forEach((l,i)=>doc.text(l,cx+1+i*cw+cw/2,cy+8.2,{align:"center"}));
       const prim=iso(anio,m,1),off=(dowI(prim)+6)%7,nd=new Date(Date.UTC(anio,m+1,0)).getUTCDate();
       for(let d=1;d<=nd;d++){const p=off+d-1,col=p%7,fil=Math.floor(p/7),f=iso(anio,m,d),x=mapa[f],v=enVac(vac,f);
-        const bx=cx+1+col*cw,by=cy+9.5+fil*ch;const t=x?TIPOS[x.tipo]:(v?VAC:null);
+        const bx=cx+1+col*cw,by=cy+9.5+fil*ch;const trab=P&&x&&x.tipo==="trabaja";const t=v?VAC:(x&&!trab?TIPO_TXT[x.tipo]:null);
         if(t){doc.setFillColor(...hex(t[1]));doc.roundedRect(bx+0.3,by+0.25,cw-0.6,ch-0.5,0.8,0.8,"F");}
-        doc.setFont("helvetica",t?"bold":"normal");doc.setFontSize(7);
-        if(t)doc.setTextColor(...hex(t[2]));else if(!trabajaEq(eq,f))doc.setTextColor(170,178,187);else doc.setTextColor(22,33,44);
-        doc.text(String(d),bx+cw/2,by+ch/2+1.1,{align:"center"});}}
+        doc.setFont("helvetica",t?"bold":"normal");doc.setFontSize(P?6.2:7);
+        if(t)doc.setTextColor(...hex(t[2]));else if(P?!trab:!trabajaEq(eq,f))doc.setTextColor(170,178,187);else doc.setTextColor(22,33,44);
+        if(trab&&!v){doc.text(String(d),bx+cw/2,by+2.3,{align:"center"});doc.setFontSize(4.6);doc.setTextColor(138,75,0);doc.text(hTxt(x.horas),bx+cw/2,by+4.4,{align:"center"});}
+        else doc.text(String(d),bx+cw/2,by+ch/2+1.1,{align:"center"});}}
     /* leyenda */
     let ly=Y0+3*(H+1.5)+2;doc.setFontSize(7.5);let lx=12;
-    Object.values(TIPOS).concat([VAC]).forEach(([t,bg])=>{doc.setFillColor(...hex(bg));doc.roundedRect(lx,ly-2.6,3.4,3.4,0.6,0.6,"F");doc.setTextColor(40,50,60);doc.setFont("helvetica","normal");doc.text(t,lx+4.6,ly);lx+=doc.getTextWidth(t)+10;});
-    doc.setTextColor(150,158,167);doc.text("Gris: el equipo no trabaja ese día",lx,ly);
+    Object.values(P?TIPOS_P:TIPOS).concat([VAC]).forEach(([t,bg])=>{doc.setFillColor(...hex(bg));doc.roundedRect(lx,ly-2.6,3.4,3.4,0.6,0.6,"F");doc.setTextColor(40,50,60);doc.setFont("helvetica","normal");doc.text(t,lx+4.6,ly);lx+=doc.getTextWidth(t)+10;});
+    doc.setTextColor(150,158,167);doc.text(P?"Número pequeño: horas de ese día · Gris: libra":"Gris: el equipo no trabaja ese día",lx,ly);
     /* lista de días marcados y vacaciones */
-    ly+=5;const items=listaDias(D.dias||[]).map(x=>tramoTxt(x)+" · "+TIPOS[x.tipo][0]+(x.nombre?": "+x.nombre:"")+(x.horario?" ("+x.horario+")":""));
+    ly+=5;const items=listaDias((D.dias||[]).filter(d=>d.tipo!=="trabaja")).map(x=>tramoTxt(x)+" · "+TIPO_TXT[x.tipo][0]+(x.nombre?": "+x.nombre:"")+(x.horario?" ("+x.horario+")":""));
     vac.forEach(x=>items.push(tramoTxt(x)+" · Vacaciones"+(x.nota?": "+x.nota:"")));
     doc.setFontSize(6.8);doc.setTextColor(40,50,60);const colW=60;let col=0,yy=ly;
     items.forEach(t=>{const ln=doc.splitTextToSize(t,colW-3);if(yy+ln.length*2.9>206&&col<2){col++;yy=ly;}doc.text(ln,12+col*colW,yy);yy+=ln.length*2.9+0.8;});
@@ -126,14 +163,14 @@ const S={tok:ls.get("limp.tok"),yo:JSON.parse(ls.get("limp.yo")||"null")};
 const Q=new URLSearchParams(location.search);
 const v=$("v");document.documentElement.setAttribute("data-sec","indigo");
 const esJefe=()=>S.yo&&S.yo.rol==="admin";
-const A={anio:null,eq:"Semana",R:null,mapa:{},modo:false,ini:null};
+const A={anio:null,eq:"Semana",R:null,mapa:{},modo:false,ini:null,tab:"pers"};
 
 (async function inicio(){
   if(!S.tok||!S.yo){v.appendChild(el("div",{class:"card"},el("div",{class:"bd"},[el("p",{text:"Primero entra en la app de limpieza con tu nombre y tu PIN."}),el("a",{class:"btn",href:"limpieza.html",text:"Ir a la app"})])));return;}
   $("who").textContent=nom1(S.yo.nombre);
   if(Q.get("f"))return verFirma(Q.get("f"));
   if(esJefe()){const y=new Date().getFullYear(),m=new Date().getMonth();
-    A.anio=+Q.get("a")||+ls.get("cal.anio")||(m>=9?y+1:y);A.eq=Q.get("e")||ls.get("cal.eq")||"Semana";
+    A.anio=+Q.get("a")||+ls.get("cal.anio")||(m>=9?y+1:y);const qe=Q.get("e");A.eq=(qe&&qe!=="Persona"?qe:null)||ls.get("cal.eq")||"Semana";A.tab=qe&&qe!=="Persona"?"fab":"pers";
     if(Q.toString())history.replaceState(null,"",location.pathname);return vJefe();}
   return vMios();})();
 
@@ -144,16 +181,19 @@ async function vMios(){v.textContent="";let L;try{L=await rpc("cal_mios",{p_tok:
   v.appendChild(el("div",{class:"card"},[el("div",{class:"hd"},el("h2",{text:"Mis calendarios"})),L.map(x=>el("button",{class:"linea",onclick:()=>verFirma(x.id,true)},[el("b",{style:"flex:1",text:"Calendario "+x.anio}),el("span",{class:"pill "+(x.firmado_en?"ok":"warn"),text:x.firmado_en?"Firmado":"Por firmar"})]))]));}
 async function verFirma(id,volver){v.textContent="";v.appendChild(el("div",{class:"empty",text:"Cargando…"}));
   let F;try{F=await rpc("cal_ver",{p_tok:S.tok,p_id:id});}catch(e){v.textContent="";v.appendChild(el("div",{class:"card"},el("div",{class:"bd"},[el("p",{text:e.message}),el("button",{class:"btn sec",text:"Ver mis calendarios",onclick:vMios})])));return;}
-  v.textContent="";const D=F.datos,mapa={};(D.dias||[]).forEach(d=>mapa[d.fecha]=d);const vac=D.vac||[];
+  v.textContent="";const D=F.datos,mapa={};(D.dias||[]).forEach(d=>mapa[d.fecha]=d);const vac=D.vac||[],P=D.modo==="persona";
   if(volver)v.appendChild(el("button",{class:"btn sec peq",style:"margin:0 0 10px",text:"← Mis calendarios",onclick:vMios}));
   v.appendChild(el("h2",{style:"margin:0 0 4px",text:"Calendario laboral "+D.anio}));
-  v.appendChild(el("p",{class:"hint",style:"margin:0 0 10px",text:D.nombre+" · Equipo "+(D.equipo==="Finde"?"fin de semana":"de semana")+(horarioTxt(D.horario)?" · Tu horario: "+horarioTxt(D.horario):"")}));
-  const R=resumen(D.anio,D.equipo,mapa,vac);
-  v.appendChild(el("div",{class:"res"},[["Días de trabajo",R.lab],["Festivos",R.fes],["Cierre fábrica",R.cie],["Vacaciones",R.vac]].map(([a,b])=>el("div",null,[el("b",{text:String(b)}),el("small",{text:a})]))));
-  v.appendChild(el("div",{class:"hoja"},[hoja(D.anio,D.equipo,mapa,vac),leyenda(true)]));
-  const it=listaDias(D.dias||[]);
+  v.appendChild(el("p",{class:"hint",style:"margin:0 0 10px",text:D.nombre+(P?"":" · Equipo "+(D.equipo==="Finde"?"fin de semana":"de semana"))+(horarioTxt(D.horario)?" · Tu horario: "+horarioTxt(D.horario):"")}));
+  if(P){const R=resumenP(D.anio,mapa,vac);
+    v.appendChild(el("div",{class:"res"},[["Horas del año",hTxt(R.horas)],["Días de trabajo",R.lab],["Festivos y puentes",R.fes],["Vacaciones",R.vac]].map(([a,b])=>el("div",null,[el("b",{text:String(b)}),el("small",{text:a})]))));
+    v.appendChild(el("div",{class:"hoja"},[hojaP(D.anio,mapa,f=>enVac(vac,f)),leyendaP()]));}
+  else{const R=resumen(D.anio,D.equipo,mapa,vac);
+    v.appendChild(el("div",{class:"res"},[["Días de trabajo",R.lab],["Festivos",R.fes],["Cierre fábrica",R.cie],["Vacaciones",R.vac]].map(([a,b])=>el("div",null,[el("b",{text:String(b)}),el("small",{text:a})]))));
+    v.appendChild(el("div",{class:"hoja"},[hoja(D.anio,D.equipo,mapa,vac),leyenda(true)]));}
+  const it=listaDias((D.dias||[]).filter(d=>d.tipo!=="trabaja"));
   v.appendChild(el("div",{class:"card",style:"margin-top:12px"},[el("div",{class:"hd"},el("h2",{text:"Días señalados"})),
-    it.length||vac.length?[it.map(x=>el("div",{class:"linea"},[el("i",{style:"width:14px;height:14px;border-radius:4px;background:"+TIPOS[x.tipo][1]}),el("span",{style:"flex:1",text:tramoTxt(x)+" · "+TIPOS[x.tipo][0]+(x.nombre?": "+x.nombre:"")+(x.horario?" ("+x.horario+")":"")})])),
+    it.length||vac.length?[it.map(x=>el("div",{class:"linea"},[el("i",{style:"width:14px;height:14px;border-radius:4px;background:"+TIPO_TXT[x.tipo][1]}),el("span",{style:"flex:1",text:tramoTxt(x)+" · "+TIPO_TXT[x.tipo][0]+(x.nombre?": "+x.nombre:"")+(x.horario?" ("+x.horario+")":"")})])),
       vac.map(x=>el("div",{class:"linea"},[el("i",{style:"width:14px;height:14px;border-radius:4px;background:"+VAC[1]}),el("b",{style:"flex:1",text:tramoTxt(x)+" · Tus vacaciones"+(x.nota?": "+x.nota:"")})]))]:el("div",{class:"empty",text:"No hay días señalados."})]));
   if(F.firmado_en){
     v.appendChild(el("div",{class:"card"},el("div",{class:"bd"},[el("p",{style:"margin:0 0 6px;font-weight:700;color:var(--ok)",text:"Firmado el "+cuando(F.firmado_en)+(F.conforme?" · Recibido y conforme":" · Con observaciones")}),
