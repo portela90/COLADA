@@ -149,7 +149,8 @@ const PU_NAV=[["N1","Nave 1"],["N2","Nave 2"]];
 const puNavN=n=>(PU_NAV.find(x=>x[0]===n)||[0,"?"])[1];
 /* nave de un cambio de pistón: la de su máquina */
 const puNave=p=>{const m=cat.maquinas.find(x=>x.id===p.maq||x.cod===p.maq);return /2/.test(String((m&&(m.nave||zonaDe(m)))||""))?"N2":"N1";};
-const PU_REC="MEYUSA",PU_B=[["Z","Sin seleccionar"],["R","Para recuperar"],["M","En "+PU_REC],["C","Cajón chatarra"]];
+/* P «preparados para enviar» (10/12/2026): entre «para recuperar» y «en MEYUSA», para los que ya están preparados y aún no han salido */
+const PU_REC="MEYUSA",PU_B=[["Z","Sin seleccionar"],["R","Para recuperar"],["P","Preparados"],["M","En "+PU_REC],["C","Cajón chatarra"]];
 const puEv=()=>((cat.pusados&&cat.pusados.ev)||[]);
 /* al recuperarlos, MEYUSA los rebaja al diámetro inferior. Sin destino = no se recuperan (van a chatarra) */
 const PU_N=["Ø 60","Ø 70","Ø 80","Ø 90","Ø 100"];
@@ -162,7 +163,7 @@ const puOpcEnv=d=>{const o=puOpc(d);const f=o.filter(x=>puFalta(x));return f.len
 /* al recibir: primero lo que se pidió en el último envío de ese diámetro */
 const puOpcRec=d=>{const o=puOpc(d);const e=puEv().filter(x=>x.t==="envio"&&x.a&&x.a[d]).sort((a,b)=>b.f.localeCompare(a.f)||b.ts-a.ts)[0];const p=e&&e.a[d];return p&&o.includes(p)?[p].concat(o.filter(x=>x!==p)):o;};
 function puEstado(){const ev=puEv();const c0=ev.filter(e=>e.t==="cuenta").sort((a,b)=>a.f.localeCompare(b.f)||a.ts-b.ts)[0];if(!c0)return null;
-  const S={},ZN={N1:{},N2:{}};DIAM.forEach(d=>{S[d]={Z:0,R:0,M:0,C:0};ZN.N1[d]=0;ZN.N2[d]=0;});const add=(b,o,sg)=>Object.entries(o||{}).forEach(([d,n])=>{if(S[d])S[d][b]+=sg*(+n||0);});
+  const S={},ZN={N1:{},N2:{}};DIAM.forEach(d=>{S[d]={Z:0,R:0,P:0,M:0,C:0};ZN.N1[d]=0;ZN.N2[d]=0;});const add=(b,o,sg)=>Object.entries(o||{}).forEach(([d,n])=>{if(S[d])S[d][b]+=sg*(+n||0);});
   const addZ=(nv,o,sg)=>Object.entries(o||{}).forEach(([d,n])=>{if(ZN[nv]&&d in ZN[nv])ZN[nv][d]+=sg*(+n||0);});
   /* quitar de la zona sin saber la nave (selecciones antiguas): primero de la Nave 1 y lo que sobre de la 2 */
   const quitaZ=o=>Object.entries(o||{}).forEach(([d,n])=>{let r=+n||0;if(!(d in ZN.N1))return;const a=Math.min(r,Math.max(0,ZN.N1[d]));ZN.N1[d]-=a;ZN.N2[d]-=r-a;});
@@ -174,11 +175,13 @@ function puEstado(){const ev=puEv();const c0=ev.filter(e=>e.t==="cuenta").sort((
     else if(e.t==="cambio"||e.t==="saca"){if(ZN[e.nv]&&e.d in ZN[e.nv])ZN[e.nv][e.d]+=(+e.n||1);}/* saca: pistón sacado de un eje agarrotado */
     else if(e.t==="clasif"){if(e.esp){if(e.nave)addZ(e.nave,e.esp,-1);else Object.keys(e.esp).forEach(d=>{if(d in ZN.N1){ZN.N1[d]=0;ZN.N2[d]=0;}});}
       else{quitaZ(e.rec);quitaZ(e.des);}add("R",e.rec,1);add("C",e.des,1);}
-    else if(e.t==="envio"){add("R",e.c,-1);add("M",e.c,1);}
+    else if(e.t==="prep"){add("R",e.c,-1);add("P",e.c,1);}
+    else if(e.t==="desprep"){add("P",e.c,-1);add("R",e.c,1);}
+    else if(e.t==="envio"){add(e.dePrep?"P":"R",e.c,-1);add("M",e.c,1);}
     else if(e.t==="recep"){add("M",e.ok,-1);add("M",e.mal,-1);add("C",e.mal,1);}
     else if(e.t==="chat"){add("C",e.c,-1);}});
   DIAM.forEach(d=>S[d].Z=ZN.N1[d]+ZN.N2[d]);
-  const tot={Z:0,R:0,M:0,C:0},totN={N1:0,N2:0};DIAM.forEach(d=>{PU_B.forEach(([b])=>tot[b]+=S[d][b]);totN.N1+=ZN.N1[d];totN.N2+=ZN.N2[d];});return{S,ZN,tot,totN,desde:c0.f};}
+  const tot={Z:0,R:0,P:0,M:0,C:0},totN={N1:0,N2:0};DIAM.forEach(d=>{PU_B.forEach(([b])=>tot[b]+=S[d][b]);totN.N1+=ZN.N1[d];totN.N2+=ZN.N2[d];});return{S,ZN,tot,totN,desde:c0.f};}
 /* cambios de pistón que dicen haber dejado el usado en la zona desde la última retirada de esa nave (o desde el último recuento).
    Sin nave: los de las dos. */
 function puCambiosZona(nv){if(!nv)return puCambiosZona("N1").concat(puCambiosZona("N2")).sort((a,b)=>a.f.localeCompare(b.f)||(+a.ts||0)-(+b.ts||0));
@@ -188,7 +191,7 @@ function puCambiosZona(nv){if(!nv)return puCambiosZona("N1").concat(puCambiosZon
   return todosPist().filter(p=>p.dest===DESTINOS[0]&&puNave(p)===nv&&tras(p)).concat(sac).sort((a,b)=>a.f.localeCompare(b.f)||(+a.ts||0)-(+b.ts||0));}
 function puFaltasAno(){const y=hoy().slice(0,4);let n=0;puEv().forEach(e=>{if(e.t==="clasif"&&e.falta&&String(e.f).startsWith(y))Object.values(e.falta).forEach(x=>{if(x>0)n+=x;});});return n;}
 function puUrge(E){const out=[];DIAM.forEach(d=>{const a=pistArt(d);if(!a)return;const n=nivel(a);if(n!=="bad"&&n!=="warn")return;
-    const fuentes=DIAM.filter(src=>puOpc(src).includes(d)&&(E.S[src].Z+E.S[src].R)>0).map(src=>({src,u:E.S[src].Z+E.S[src].R}));if(fuentes.length)out.push({d,a,fuentes});});return out;}
+    const fuentes=DIAM.filter(src=>puOpc(src).includes(d)&&(E.S[src].Z+E.S[src].R+E.S[src].P)>0).map(src=>({src,u:E.S[src].Z+E.S[src].R+E.S[src].P}));if(fuentes.length)out.push({d,a,fuentes});});return out;}
 async function puGuarda(e){e.id=uid();e.ts=Date.now();e.por=(window.yoNombre&&window.yoNombre())||"";const prev=cat.pusados;cat.pusados={ev:puEv().concat([e])};
   try{await saveCat();}catch(er){cat.pusados=prev;throw er;}render(true);}
 /* formulario con una fila por diámetro y una o varias columnas de cantidades */
@@ -241,9 +244,20 @@ function puClasif2(f,hay,falta,nf,tot,nv){const ds=DIAM.filter(d=>hay[d]>0);cons
     [{t:"Atrás",cls:"sec",fn:()=>{setTimeout(()=>puClasif(nv),0);}},{t:"Guardar retirada",fn:async()=>{const E=puEstado();const esp={};DIAM.forEach(d=>{if(E.ZN[nv][d]>0)esp[d]=E.ZN[nv][d];});
       const R0={},D0={};Object.keys(rec).forEach(d=>{if(rec[d])R0[d]=rec[d];if(des[d])D0[d]=des[d];});
       try{await puGuarda({t:"clasif",nave:nv,f,esp,enc:hay,falta,rec:R0,des:D0});toast(nf?"Guardado · faltaban "+nf:"Guardado · cuadra");}catch(e){return false;}}}]);}
-function puEnvio(){const F=puFecha(),A=puTxt("Nº de albarán (opcional)");puForm("Enviar a "+PU_REC,"Viene puesto todo lo que tienes para recuperar. En «Rebajar a» elige el diámetro que le pides a "+PU_REC+": sale primero el que te falta. Si de un mismo diámetro quieres unos a un tamaño y otros a otro, regístralo en dos envíos.",
-  [{k:"c",t:"Enviar",infoT:"Para recup.",info:(E,d)=>E.S[d].R||"·",pre:(E,d)=>E.S[d].R>0?E.S[d].R:"",mostrar:(E,d)=>E.S[d].R>0},{k:"a",t:"Rebajar a",opc:puOpcEnv,falta:true}],[F,A],"Registrar envío",
-  (v,E,chk)=>{if(chk)return supera(v,"c",E,"R","para recuperar");const a={};Object.keys(v.c).forEach(d=>a[d]=v.a[d]||puRecup(d));return puGuarda({t:"envio",f:F.v,c:v.c,a,alb:A.v.trim()});});}
+/* a qué diámetro se pidió rebajar cada uno al prepararlo (el último «preparar» de ese diámetro) */
+const puPrepA=d=>{const e=puEv().filter(x=>x.t==="prep"&&x.a&&x.a[d]).sort((a,b)=>b.f.localeCompare(a.f)||b.ts-a.ts)[0];return e?e.a[d]:null;};
+const puOpcPrep=d=>{const o=puOpc(d),p=puPrepA(d);return p&&o.includes(p)?[p].concat(o.filter(x=>x!==p)):puOpcEnv(d);};
+function puPrep(){const F=puFecha();puForm("Preparar envío a "+PU_REC,"Apunta los que ya tienes preparados para mandar a "+PU_REC+" (todavía no han salido). En «Rebajar a» elige el diámetro que les vas a pedir: sale primero el que te falta. Cuando salgan, pulsa «Enviar a "+PU_REC+"».",
+  [{k:"c",t:"Preparar",infoT:"Para recup.",info:(E,d)=>E.S[d].R||"·",pre:(E,d)=>E.S[d].R>0?E.S[d].R:"",mostrar:(E,d)=>E.S[d].R>0},{k:"a",t:"Rebajar a",opc:puOpcEnv,falta:true}],[F],"Guardar preparados",
+  (v,E,chk)=>{if(chk)return supera(v,"c",E,"R","para recuperar");const a={};Object.keys(v.c).forEach(d=>a[d]=v.a[d]||puRecup(d));return puGuarda({t:"prep",f:F.v,c:v.c,a});});}
+function puDesprep(){const F=puFecha();puForm("Devolver a «para recuperar»","Los preparados que al final no se mandan vuelven a «para recuperar».",
+  [{k:"c",t:"Devolver",infoT:"Preparados",info:(E,d)=>E.S[d].P||"·",pre:()=>"",mostrar:(E,d)=>E.S[d].P>0}],[F],"Devolver",
+  (v,E,chk)=>chk?supera(v,"c",E,"P","preparados"):puGuarda({t:"desprep",f:F.v,c:v.c}));}
+/* enviar: si hay preparados, salen esos (con el diámetro que se eligió al prepararlos); si no, los «para recuperar» como siempre */
+function puEnvio(){const F=puFecha(),A=puTxt("Nº de albarán (opcional)");const P=(puEstado()||{tot:{}}).tot.P>0,b=P?"P":"R";
+  puForm("Enviar a "+PU_REC,P?"Viene puesto todo lo que tienes preparado, con el diámetro que elegiste al prepararlo. Cámbialo si hace falta.":"Viene puesto todo lo que tienes para recuperar. En «Rebajar a» elige el diámetro que le pides a "+PU_REC+": sale primero el que te falta. Si de un mismo diámetro quieres unos a un tamaño y otros a otro, regístralo en dos envíos.",
+  [{k:"c",t:"Enviar",infoT:P?"Preparados":"Para recup.",info:(E,d)=>E.S[d][b]||"·",pre:(E,d)=>E.S[d][b]>0?E.S[d][b]:"",mostrar:(E,d)=>E.S[d][b]>0},{k:"a",t:"Rebajar a",opc:P?puOpcPrep:puOpcEnv,falta:true}],[F,A],"Registrar envío",
+  (v,E,chk)=>{if(chk)return supera(v,"c",E,b,P?"preparados":"para recuperar");const a={};Object.keys(v.c).forEach(d=>a[d]=v.a[d]||puRecup(d));return puGuarda({t:"envio",f:F.v,c:v.c,a,alb:A.v.trim(),dePrep:P||undefined});});}
 function puRecep(){const F=puFecha(),A=puTxt("Nº de albarán (opcional)");const pa=pistArt("Ø 80");const L={v:(pa&&almDe(pa.id))||(cat.almacenes[0]||{}).id||""};L.node=fld("Entran en el almacén",sel("puAlm",almOpts(),L.v,x=>L.v=x));
   puForm("Recibir de "+PU_REC,"Los que vuelven bien entran en el stock con el diámetro al que los han rebajado (viene puesto el que pediste al enviarlos; cámbialo solo si te los devuelven distintos). Si de un mismo diámetro vuelven unos a un tamaño y otros a otro, regístralo en dos veces. Los que no se han podido recuperar pasan al cajón de chatarra.",
   [{k:"ok",t:"Vuelven bien",infoT:"En "+PU_REC,info:(E,d)=>E.S[d].M||"·",pre:(E,d)=>E.S[d].M>0?E.S[d].M:"",mostrar:(E,d)=>E.S[d].M>0},{k:"como",t:"Vuelven a",opc:puOpcRec},{k:"mal",t:"No sirven"}],[F,A,L],"Registrar recepción",
@@ -253,17 +267,17 @@ function puRecep(){const F=puFecha(),A=puTxt("Nº de albarán (opcional)");const
 function puChat(){const F=puFecha(),K=puTxt("Kilos (todos juntos)","",{inputmode:"decimal"}),I=puTxt("Importe que pagan, € (si lo sabes)","",{inputmode:"decimal"});
   puForm("Llevar a la chatarrería","Viene puesto todo lo que hay en el cajón. Pon los kilos que pesan todos juntos: con eso la app saca lo que vale cada pistón que salváis de un eje agarrotado.",[{k:"c",t:"Se llevan",infoT:"En cajón",info:(E,d)=>E.S[d].C||"·",pre:(E,d)=>E.S[d].C>0?E.S[d].C:"",mostrar:(E,d)=>E.S[d].C>0}],[F,K,I],"Registrar",
   (v,E,chk)=>chk?supera(v,"c",E,"C","en el cajón"):puGuarda({t:"chat",f:F.v,c:v.c,kg:parseN(K.v)||null,eur:parseN(I.v)||null}));}
-function puCuenta(){const E=puEstado();const F=puFecha();const CU=[["Z1"],["Z2"],["R"],["M"],["C"]];const b={};CU.forEach(([k])=>b[k]={});
+function puCuenta(){const E=puEstado();const F=puFecha();const CU=[["Z1"],["Z2"],["R"],["P"],["M"],["C"]];const b={};CU.forEach(([k])=>b[k]={});
   const ahora=(d,k)=>k==="Z1"?E.ZN.N1[d]:k==="Z2"?E.ZN.N2[d]:E.S[d][k];
   const tb=el("tbody",{},DIAM.map(d=>el("tr",{},[el("td",{},el("b",{text:d}))].concat(CU.map(([k])=>{const pre=E?ahora(d,k):"";if(E)b[k][d]=pre;
     return el("td",{},inp("puc"+k+d.replace(/\W/g,""),pre===""?"":String(pre),v=>{const n=parseN(v);b[k][d]=isFinite(n)&&n>=0?n:0;},{inputmode:"numeric",class:"num",placeholder:"0",style:"width:46px;padding:7px 4px;font-size:16px"}));})))));
   dlg(E?"Recuento de pistones usados":"Primer recuento de pistones usados",[el("p",{class:"hint",text:E?"Corrige lo que no cuadre. Lo que pongas aquí sustituye a lo que calcula la app.":"Cuenta lo que hay ahora en cada sitio. A partir de aquí, los cambios de pistón con destino «Zona de pistones usados» se suman solos en la zona de su nave (N1 o N2)."}),
-    el("div",{class:"tw"},el("table",{class:"pu"},[el("thead",{},el("tr",{},[el("th",{text:"Ø"})].concat(["Zona N1","Zona N2","Recup.",PU_REC,"Chatarra"].map(t=>el("th",{text:t}))))),tb])),F.node],
+    el("div",{class:"tw"},el("table",{class:"pu"},[el("thead",{},el("tr",{},[el("th",{text:"Ø"})].concat(["Zona N1","Zona N2","Recup.","Prep.",PU_REC,"Chatarra"].map(t=>el("th",{text:t}))))),tb])),F.node],
     [{t:"Cancelar",cls:"sec"},{t:"Guardar recuento",fn:async()=>{CU.forEach(([k])=>DIAM.forEach(d=>{if(b[k][d]==null)b[k][d]=0;}));try{await puGuarda({t:"cuenta",f:F.v,b});toast("Recuento guardado");}catch(e){return false;}}}]);}
 function puTxtEv(e){const s=o=>Object.entries(o||{}).filter(([,n])=>n).map(([d,n])=>d+" ×"+n).join(", ")||"—";
   if(e.t==="saca")return"Pistón "+e.d+" sacado del eje agarrotado"+(e.maq?" de la "+e.maq:"")+" · a la zona de la "+puNavN(e.nv);
   if(e.t==="pesa")return"Chatarra pesada: "+fmtN(e.kg)+" kg"+(e.cajones&&e.cajones.length>1?" ("+e.cajones.map(fmtN).join(" + ")+")":"")+(e.nota?" · "+e.nota:"");
-  return e.t==="cuenta"?"Recuento":e.t==="clasif"?(e.esp?"Retirada de la zona"+(e.nave?" de la "+puNavN(e.nave):"")+(Object.values(e.falta||{}).some(n=>n>0)?" · FALTABAN "+Object.entries(e.falta).filter(([,n])=>n>0).map(([d,n])=>d+" ×"+n).join(", "):" · cuadra")+" · recuperar: "+s(e.rec)+" · chatarra: "+s(e.des):"Selección · recuperar: "+s(e.rec)+" · chatarra: "+s(e.des)):e.t==="envio"?"Enviado a "+PU_REC+": "+Object.entries(e.c||{}).filter(([,n])=>n).map(([d,n])=>d+"→"+((e.a||{})[d]||"?").replace("Ø ","")+" ×"+n).join(", ")+(e.alb?" · alb. "+e.alb:""):
+  return e.t==="cuenta"?"Recuento":e.t==="clasif"?(e.esp?"Retirada de la zona"+(e.nave?" de la "+puNavN(e.nave):"")+(Object.values(e.falta||{}).some(n=>n>0)?" · FALTABAN "+Object.entries(e.falta).filter(([,n])=>n>0).map(([d,n])=>d+" ×"+n).join(", "):" · cuadra")+" · recuperar: "+s(e.rec)+" · chatarra: "+s(e.des):"Selección · recuperar: "+s(e.rec)+" · chatarra: "+s(e.des)):e.t==="prep"?"Preparado para "+PU_REC+": "+Object.entries(e.c||{}).filter(([,n])=>n).map(([d,n])=>d+"→"+((e.a||{})[d]||"?").replace("Ø ","")+" ×"+n).join(", "):e.t==="desprep"?"Devuelto a «para recuperar»: "+s(e.c):e.t==="envio"?"Enviado a "+PU_REC+": "+Object.entries(e.c||{}).filter(([,n])=>n).map(([d,n])=>d+"→"+((e.a||{})[d]||"?").replace("Ø ","")+" ×"+n).join(", ")+(e.alb?" · alb. "+e.alb:""):
     e.t==="recep"?"Recibido de "+PU_REC+" · bien: "+Object.entries(e.ok||{}).filter(([,n])=>n).map(([d,n])=>d+"→"+((e.como||{})[d]||puRecup(d)||"?")+" ×"+n).join(", ")+(Object.keys(e.mal||{}).length?" · no sirven: "+s(e.mal):"")+(e.alb?" · alb. "+e.alb:""):"Chatarrería: "+s(e.c)+(e.kg?" · "+fmtN(e.kg)+" kg":"")+(e.eur?" · "+fmtN(e.eur)+" €":"");}
 async function puBorra(e){const prev=cat.pusados;cat.pusados={ev:puEv().filter(x=>x.id!==e.id)};try{await saveCat();for(const m of e.movs||[])await delMov(m.id,m.f);toast("Deshecho");}catch(er){cat.pusados=prev;}render(true);}
 function cardUsados(){const E=puEstado();
@@ -272,24 +286,24 @@ function cardUsados(){const E=puEstado();
     el("button",{type:"button",class:"btn",text:"Contar pistones usados",onclick:puCuenta})])]);
   const U=puUrge(E),ev=puEv().slice().sort((a,b)=>b.f.localeCompare(a.f)||b.ts-a.ts);
   const filas=DIAM.filter(d=>PU_B.some(([b])=>E.S[d][b]));
-  return el("section",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Pistones usados"}),el("span",{class:"der sub",text:E.tot.Z+E.tot.R+E.tot.M+E.tot.C+" en total"})]),
+  return el("section",{class:"card"},[el("div",{class:"hd"},[el("h2",{text:"Pistones usados"}),el("span",{class:"der sub",text:E.tot.Z+E.tot.R+E.tot.P+E.tot.M+E.tot.C+" en total"})]),
     el("div",{class:"bd",style:"padding-bottom:0"},[el("div",{class:"sub",style:"font-size:12px;font-weight:600"},"Debe haber en la zona de usados"),
       ...PU_NAV.map(([k,n])=>el("div",{style:"font-size:16px;font-weight:600;margin-top:4px"},[el("span",{class:"sub",style:"font-weight:600",text:n+": "}),E.totN[k]>0?DIAM.filter(d=>E.ZN[k][d]>0).map(d=>d+": "+E.ZN[k][d]).join(" · ")+" · Total "+E.totN[k]:"nada (vacía)"])),
       el("div",{class:"sub",style:"font-size:12px;margin-top:2px"},"Según los cambios de pistón apuntados"+(puCambiosZona().length?" ("+puCambiosZona().length+" desde la última retirada)":"")+"."+(puFaltasAno()?" En las retiradas de este año han faltado "+puFaltasAno()+(puFaltasAno()===1?" pistón.":" pistones."):""))]),
     U.length?el("div",{class:"banner",style:"margin:10px 14px 0"},[el("b",{text:"Urge recuperar: "}),U.map(x=>x.d+" está "+(nivel(x.a)==="bad"?"bajo mínimo":"para pedir")+" (quedan "+fmtN(stockDe(x.a.id))+", mín "+fmtN(+x.a.min||0)+"): puedes recuperar "+x.fuentes.map(f=>f.u+" de "+f.src).join(" y ")).join(" · ")]):null,
-    filas.length?el("div",{class:"tw"},el("table",{class:"pu"},[el("thead",{},el("tr",{},[el("th",{text:"Ø"})].concat(["Sin selec.","Recuperar",PU_REC,"Chatarra"].map(t=>el("th",{class:"r",text:t}))))),
+    filas.length?el("div",{class:"tw"},el("table",{class:"pu"},[el("thead",{},el("tr",{},[el("th",{text:"Ø"})].concat(["Sin selec.","Recuperar","Preparados",PU_REC,"Chatarra"].map(t=>el("th",{class:"r",text:t}))))),
       el("tbody",{},filas.map(d=>el("tr",{style:U.some(x=>x.fuentes.some(f=>f.src===d))?"background:var(--bad-bg)":""},[el("td",{},[el("b",{text:d}),el("div",{class:"sub",style:"font-size:11px",text:puRecup(d)?"→ "+puRecup(d).replace("Ø ","")+(puOpc(d).length>1?"…":""):"no recup."})])].concat(PU_B.map(([b])=>el("td",{class:"r num"+(E.S[d][b]<0?" neg":""),text:E.S[d][b]?fmtN(E.S[d][b]):"·"})))))),
       el("tfoot",{},el("tr",{},[el("td",{},el("b",{text:"Total"}))].concat(PU_B.map(([b])=>el("td",{class:"r num"},el("b",{text:fmtN(E.tot[b])}))))))])):el("div",{class:"empty",text:"No hay pistones usados."}),
     el("div",{class:"bd"},el("div",{class:"acciones acc2"},[el("button",{type:"button",class:"btn",text:"Retirar de la zona",onclick:puRetirar}),
-      el("button",{type:"button",class:"btn sec",text:"Enviar a "+PU_REC,disabled:!E.tot.R,onclick:puEnvio}),el("button",{type:"button",class:"btn sec",text:"Recibir de "+PU_REC,disabled:!E.tot.M,onclick:puRecep}),
+      el("button",{type:"button",class:"btn sec",text:"Preparar envío",disabled:!E.tot.R,onclick:puPrep}),el("button",{type:"button",class:"btn sec",text:"Enviar a "+PU_REC,disabled:!E.tot.R&&!E.tot.P,onclick:puEnvio}),E.tot.P?el("button",{type:"button",class:"btn sec",text:"Devolver preparados",onclick:puDesprep}):null,el("button",{type:"button",class:"btn sec",text:"Recibir de "+PU_REC,disabled:!E.tot.M,onclick:puRecep}),
       el("button",{type:"button",class:"btn sec",text:"Llevar a chatarrería",disabled:!E.tot.C,onclick:puChat}),el("button",{type:"button",class:"btn sec",text:"Recuento",onclick:puCuenta})])),
     typeof bloqueChatarra==="function"?bloqueChatarra():null,
     ev.length?el("details",{style:"border-top:1px solid var(--line2)"},[el("summary",{class:"gh",style:"cursor:pointer",text:"Movimientos de usados ("+ev.length+")"}),el("div",{class:"lst"},ev.slice(0,30).map(e=>el("div",{class:"it",style:"cursor:default"},[
       el("div",{class:"ppal"},[el("div",{class:"t1",style:"font-weight:500",text:puTxtEv(e)}),el("div",{class:"t2",text:fmtF(e.f)+(e.por?" · "+e.por:"")})]),
       el("button",{type:"button",class:"btn txt peq",text:"Deshacer",onclick:()=>confirmar("¿Deshacer?",puTxtEv(e)+(e.movs&&e.movs.length?". También se quita la entrada de esos pistones en el stock.":""),"Deshacer",()=>puBorra(e))})])))]):null]);}
 function textoUsados(){const E=puEstado();if(!E)return"PISTONES USADOS: sin recuento todavía.";const L=["PISTONES USADOS (a "+fmtF(hoy())+"):"];
-  DIAM.forEach(d=>{const x=E.S[d];if(x.Z||x.R||x.M||x.C)L.push("- Pistón "+d+": "+[x.Z?x.Z+" sin seleccionar ("+PU_NAV.map(([k,n])=>n+": "+E.ZN[k][d]).join(", ")+")":"",x.R?x.R+" para recuperar":"",x.M?x.M+" en "+PU_REC:"",x.C?x.C+" en chatarra":""].filter(Boolean).join(" · "));});
-  L.push("Total: "+E.tot.Z+" sin seleccionar · "+E.tot.R+" para recuperar · "+E.tot.M+" en "+PU_REC+" · "+E.tot.C+" en chatarra");return L.join("\n");}
+  DIAM.forEach(d=>{const x=E.S[d];if(x.Z||x.R||x.P||x.M||x.C)L.push("- Pistón "+d+": "+[x.Z?x.Z+" sin seleccionar ("+PU_NAV.map(([k,n])=>n+": "+E.ZN[k][d]).join(", ")+")":"",x.R?x.R+" para recuperar":"",x.P?x.P+" preparados para "+PU_REC:"",x.M?x.M+" en "+PU_REC:"",x.C?x.C+" en chatarra":""].filter(Boolean).join(" · "));});
+  L.push("Total: "+E.tot.Z+" sin seleccionar · "+E.tot.R+" para recuperar · "+E.tot.P+" preparados · "+E.tot.M+" en "+PU_REC+" · "+E.tot.C+" en chatarra");return L.join("\n");}
 function vPist(v){const d=draft.p;
   /* arriba: cómo va (se puede tocar para ver los cambios con filtros) */
   {const hy=hoy(),mes=hy.slice(0,7),ant=sumaDias(mes+"-01",-1).slice(0,7),P=todosPist(),cuenta=L=>L.reduce((t,p)=>t+(+p.cant||1),0);
