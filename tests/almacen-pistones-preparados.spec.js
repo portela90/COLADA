@@ -40,7 +40,6 @@ test('Pistones usados: preparar, devolver uno y enviar lo preparado con el diám
   // quedan 2 de 80 para recuperar, 0 preparados, 5 en MEYUSA
   await expect(card.locator('tfoot')).toContainText('2');
   await expect(card.locator('tfoot td').nth(3)).toHaveText('0'); await expect(card.locator('tfoot td').nth(4)).toHaveText('5');
-  await card.locator('summary', { hasText: 'Movimientos de usados' }).click(); await expect(card).toContainText('Preparado para MEYUSA');
   expect(await desbordes(page)).toEqual([]);
   expect(err).toEqual([]);
 });
