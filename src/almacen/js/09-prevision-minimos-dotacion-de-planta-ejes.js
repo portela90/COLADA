@@ -159,9 +159,14 @@ function formCuarentena(maqId){const m0=maqId?cat.maquinas.find(x=>x.id===maqId)
      const pid=uid();cat.ejePend=ejePend().concat([{id:pid,f:f.f||hoy(),maq:m.cod,mods:modsMaq(m.cod).map(x=>x.cod),pist:null,diam:null,motivo:f.mot,nota:f.nota.trim()||null,manual:true}]);
      try{await saveCat();toast("Eje de la "+m.cod+" en cuarentena");}catch(e){return false;}render(true);if(f.mot!=="OTRO"||f.nota.trim())setTimeout(()=>preguntaAveria(m.id,{k:"q",id:pid,f:f.f||hoy(),mods:modsMaq(m.cod).map(x=>x.cod)},"Eje: "+((MOT_CUAR.find(x=>x[0]===f.mot)||[])[1]||f.nota.trim()).toLowerCase()),400);}}]);}
 const QUEDA_EJE=DESTINOS[1];/* «queda puesto en el eje»: el eje no se puede usar hasta sacarle el pistón */
-async function ejePendDe(recs){let jun=0;const L0=ejePend();const nue=(recs||[]).filter(r=>r&&r.maq&&(MOT_EJE.includes(r.motivo)||r.dest===QUEDA_EJE)).filter(r=>{const cod=maqN(r.maq);
+async function ejePendDe(recs){let jun=0;const L0=ejePend(),lig=[];const nue=(recs||[]).filter(r=>r&&r.maq&&(MOT_EJE.includes(r.motivo)||r.dest===QUEDA_EJE)).filter(r=>{const cod=maqN(r.maq);
     /* si ya se puso a mano en cuarentena el eje de esa máquina (sin pistón) en esos días, el cambio de pistón se junta con él y no sale otro eje */
+    /* 10/12/2026: si ese eje ya se puso en cuarentena y ya tiene su número (está en reparación, sin pistón ligado), tampoco sale otro eje */
+    const rp=r.f&&todasRep().find(x=>x.pend&&!x.pendPist&&!x.recuento&&(x.maq===cod||maqN(x.maq)===cod)&&(x.alta||x.env)&&Math.abs(dias(x.alta||x.env,r.f))<=7);
+    if(rp){lig.push([rp,r.id]);return false;}
     const p=L0.find(x=>x.maq===cod&&!x.pist&&r.f&&Math.abs(dias(x.f,r.f))<=7);if(!p)return true;p.pist=r.id||null;p.diam=r.diam||p.diam||null;jun++;return false;}).map(r=>{const cod=maqN(r.maq);return{id:uid(),f:r.f,maq:cod,mods:modsMaq(cod).map(m=>m.cod),pist:r.id||null,diam:r.diam||null,motivo:MOT_EJE.includes(r.motivo)?r.motivo:AGARR};});
+  for(const [rp,pid] of lig){try{if(pid){if(db.itemsPatchId)await db.itemsPatchId("rep",rp.y,[{id:rp.id,pendPist:pid}]);else{const ref=db.doc("rep/"+rp.y),sn=await ref.get();if(sn.exists)await ref.set({items:(sn.data().items||[]).map(x=>x.id===rp.id?Object.assign({},x,{pendPist:pid}):x)});}}}catch(e){}
+    setTimeout(()=>toast("El cambio de pistón se junta con el eje "+rp.eje+", que ya está en cuarentena"),2700);}
   if(!nue.length){if(jun){cat.ejePend=L0.slice();await saveCat();}return;}cat.ejePend=L0.concat(nue);await saveCat();setTimeout(()=>toast("Eje de "+nue.map(p=>p.maq).join(", ")+" apuntado para preparar (falta poner su número)"),2700);}
 function pendPara(ejeCod,pendId){const L=ejePend();let i=pendId?L.findIndex(p=>p.id===pendId):-1;if(i<0&&ejeCod){const mo=modelo(modeloDeEje(ejeCod));if(!mo)return null;const cs=grupoEje(mo).map(x=>x.cod);const c=L.filter(p=>(p.mods||[]).some(z=>cs.includes(z))).sort((a,b)=>a.f.localeCompare(b.f))[0];return c||null;}return i>=0?L[i]:null;}
 async function resolverPend(ejeCod,pendId){const L=ejePend();if(!L.length)return;let i=pendId?L.findIndex(p=>p.id===pendId):-1;
