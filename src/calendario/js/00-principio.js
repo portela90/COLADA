@@ -105,7 +105,7 @@ async function pdfDe(lista){await cargaJS("https://cdnjs.cloudflare.com/ajax/lib
     doc.setFont("helvetica","bold");doc.setFontSize(15);doc.setTextColor(31,78,121);doc.text("Calendario laboral "+anio,12,13);
     doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(60,70,80);
     const RP=P?resumenP(anio,(()=>{const m={};(D.dias||[]).forEach(d=>m[d.fecha]=d);return m;})(),D.vac||[]):null;
-    doc.text([D.empresa,D.centro].filter(Boolean).join(" · ")+(P?" · "+hTxt(RP.horas)+" horas en "+RP.lab+" días de trabajo":" · Equipo "+(eq==="Finde"?"fin de semana":"de semana")),12,18.5);
+    doc.text([D.empresa,D.centro].filter(Boolean).join(" · ")+(P?" · "+hTxt(RP.horas)+" horas en "+RP.lab+" días de trabajo"+(D.debe!=null&&D.bolsa!=null?" · Convenio "+hTxt(D.debe)+" h · Bolsa de horas "+(D.bolsa>0.004?hTxt(D.bolsa)+" h por hacer":D.bolsa<-0.004?hTxt(-D.bolsa)+" h de más":"al día"):""):" · Equipo "+(eq==="Finde"?"fin de semana":"de semana")),12,18.5);
     doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(22,33,44);doc.text(D.nombre||"",285,13,{align:"right"});
     doc.setFont("helvetica","normal");doc.setFontSize(8);const ht=horarioTxt(D.horario);if(ht)doc.text("Horario habitual: "+ht,285,18.5,{align:"right",maxWidth:150});
     /* 12 meses en 4 columnas x 3 filas */
@@ -187,6 +187,7 @@ async function verFirma(id,volver){v.textContent="";v.appendChild(el("div",{clas
   v.appendChild(el("p",{class:"hint",style:"margin:0 0 10px",text:D.nombre+(P?"":" · Equipo "+(D.equipo==="Finde"?"fin de semana":"de semana"))+(horarioTxt(D.horario)?" · Tu horario: "+horarioTxt(D.horario):"")}));
   if(P){const R=resumenP(D.anio,mapa,vac);
     v.appendChild(el("div",{class:"res"},[["Horas del año",hTxt(R.horas)],["Días de trabajo",R.lab],["Festivos y puentes",R.fes],["Vacaciones",R.vac]].map(([a,b])=>el("div",null,[el("b",{text:String(b)}),el("small",{text:a})]))));
+    if(D.debe!=null&&D.bolsa!=null)v.appendChild(el("p",{class:"bolsa-tr"},["Convenio: ",el("b",{text:hTxt(D.debe)+" h"})," · Bolsa de horas: ",el("b",{text:D.bolsa>0.004?hTxt(D.bolsa)+" h por hacer":D.bolsa<-0.004?hTxt(-D.bolsa)+" h de más":"al día"}),D.recup>0?" (ya recuperadas "+hTxt(D.recup)+" h)":""]));
     v.appendChild(el("div",{class:"hoja"},[hojaP(D.anio,mapa,f=>enVac(vac,f)),leyendaP()]));}
   else{const R=resumen(D.anio,D.equipo,mapa,vac);
     v.appendChild(el("div",{class:"res"},[["Días de trabajo",R.lab],["Festivos",R.fes],["Cierre fábrica",R.cie],["Vacaciones",R.vac]].map(([a,b])=>el("div",null,[el("b",{text:String(b)}),el("small",{text:a})]))));

@@ -118,3 +118,39 @@ test('320 px: la lista y el editor no se salen de la pantalla', async ({ page })
   expect(await desbordes(page)).toEqual([]);
   expect(err).toEqual([]);
 });
+
+test('bolsa de horas: convenio - calendario - recuperadas, y apuntar horas recuperadas', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const ANA2 = Object.assign({}, ANA, { horas_contrato: '35', debe: 1592, debe_propio: null, recup: 0 });
+  const LUIS2 = Object.assign({}, LUIS, { horas_contrato: '16', debe: 727.77, debe_propio: null, recup: 0 });
+  const R = { cal_p_lista: { convenio: 1592, trabajadores: [ANA2, LUIS2], horas: [{ trabajador: 't1', horas: 1575, dias: 225, marcados: 260, cambiado: '2026-10-30T10:00:00Z' }], vac: [], firmas: [] },
+    cal_p_ver: { dias: [{ trabajador: 't1', fecha: '2027-01-04', tipo: 'trabaja', horas: 7 }], vac: [], fab: FAB }, cal_rec_ver: [],
+    cal_rec_guardar: b => ({ id: 'r1', trabajador: b.p.trabajador, fecha: b.p.fecha, horas: b.p.horas, nota: b.p.nota }) };
+  const { err, llamadas } = await abre(page, JEFA, R);
+  await expect(page.locator('.card').first()).toContainText('Convenio 2027: 1592 h');
+  await expect(page.locator('.pfila').first()).toContainText('Bolsa de horas: faltan 17 h');
+  await page.locator('.ptxt', { hasText: 'Ana Prueba Uno' }).click();
+  await page.waitForTimeout(400);
+  // en el editor: 1 día de 7 h → faltan 1585 h
+  await expect(page.locator('.contador')).toContainText('Convenio: 1592 h · Bolsa de horas: faltan 1585 h');
+  await page.locator('.btn', { hasText: '＋ Horas recuperadas' }).click();
+  await page.locator('.dlg input[type=date]').fill('2027-02-06');
+  await page.locator('.dlg input[placeholder="p. ej. 4"]').fill('4');
+  await page.locator('.dlg .btn', { hasText: 'Guardar' }).click();
+  await page.waitForTimeout(300);
+  expect(llamadas.find(x => x[0] === 'cal_rec_guardar')[1].p).toMatchObject({ trabajador: 't1', anio: 2027, fecha: '2027-02-06', horas: 4 });
+  await expect(page.locator('.contador')).toContainText('faltan 1581 h');
+  await expect(page.locator('.bolsa')).toContainText('Recuperadas 4 h');
+  expect(err).toEqual([]);
+});
+
+test('trabajador: ve su bolsa de horas en lo que firma', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const datos = { modo: 'persona', anio: 2027, equipo: 'Persona', nombre: ANA.nombre, horario: ANA.horario, horas: 1575, debe: 1592, recup: 0, bolsa: 17,
+    dias: [{ fecha: '2027-01-04', tipo: 'trabaja', horas: 7, nombre: null }], vac: [] };
+  const R = { cal_mios: [{ id: 'f1', anio: 2027, equipo: 'Persona', enviado: '2026-10-30T10:00:00Z', firmado_en: null }],
+    cal_ver: { id: 'f1', anio: 2027, equipo: 'Persona', datos, enviado: '2026-10-30T10:00:00Z', firmado_en: null, mio: true } };
+  const { err } = await abre(page, { id: 't1', nombre: ANA.nombre, rol: 'operario', equipos: ['Semana'] }, R);
+  await expect(page.locator('.bolsa-tr')).toContainText('Convenio: 1592 h · Bolsa de horas: 17 h por hacer');
+  expect(err).toEqual([]);
+});

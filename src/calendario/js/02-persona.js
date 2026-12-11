@@ -4,13 +4,20 @@
 const eqTxt=e=>e==="Finde"?"fin de semana":"semana";
 const numH=x=>{const t=String(x==null?"":x).trim().replace(",",".");return t===""?NaN:Number(t);};
 function periodos(fechas){const out=[];[...fechas].sort().forEach(f=>{const u=out[out.length-1];if(u&&sumaD(u.hasta,1)===f)u.hasta=f;else out.push({desde:f,hasta:f});});return out;}
+/* bolsa de horas: lo que le toca por convenio - horas del calendario - horas recuperadas */
+const bolsaDe=(debe,horas,recup)=>debe==null?null:Math.round((+debe-(+horas||0)-(+recup||0))*100)/100;
+const bolsaTxt=b=>b==null?"":b>0.004?"faltan "+hTxt(b)+" h":b<-0.004?hTxt(-b)+" h de más":"al día";
 async function pdfFirmas(ids,nombre){try{const D=await rpc("cal_firmas_datos",{p_tok:S.tok,p_ids:ids});D.sort((a,b)=>(a.datos.nombre||"").localeCompare(b.datos.nombre||""));guardaPDF(await pdfDe(D),nombre+".pdf");}catch(e){toast(e.message);}}
 
 async function vPers(y0){const cont=el("div",null,el("div",{class:"empty",text:"Cargando…"}));v.appendChild(cont);
   let R;try{R=await rpc("cal_p_lista",{p_tok:S.tok,p_anio:A.anio})||{};}catch(e){cont.firstChild.textContent=e.message;return;}
   const T=R.trabajadores||[],H={},ult={};(R.horas||[]).forEach(h=>H[h.trabajador]=h);(R.firmas||[]).forEach(f=>{if(!ult[f.trabajador])ult[f.trabajador]=f;});
-  A.P={T,H,ult};const sel=A.sel||(A.sel=new Set());
+  A.P={T,H,ult,conv:R.convenio==null?null:+R.convenio};const sel=A.sel||(A.sel=new Set());
   cont.textContent="";
+  /* horas de convenio del año (jornada completa): de ahí sale la bolsa de horas de cada uno */
+  cont.appendChild(el("div",{class:"card"},el("div",{class:"linea",style:"flex-wrap:wrap"},[
+    el("span",{style:"flex:1;min-width:200px"},A.P.conv!=null?["Convenio "+A.anio+": ",el("b",{text:hTxt(A.P.conv)+" h"})," al año (jornada completa). A cada uno le toca la parte de su jornada."]:["Pon las horas de convenio de "+A.anio+" para calcular la bolsa de horas de cada uno."]),
+    el("button",{class:"btn sec peq",text:A.P.conv!=null?"Cambiar":"Poner horas de convenio",onclick:()=>formConv()})])));
   if(!T.length){cont.appendChild(el("div",{class:"card"},el("div",{class:"empty",text:"No hay trabajadores dados de alta."})));return;}
   cont.appendChild(el("p",{class:"hint",style:"margin:0 0 8px",text:"Toca un trabajador para hacer su calendario, o marca varios para hacerles el mismo. Las horas del año salen solas, sumando las de cada día."}));
   const hecho=id=>!!(H[id]&&H[id].marcados>0);
@@ -23,7 +30,7 @@ async function vPers(y0){const cont=el("div",null,el("div",{class:"empty",text:"
     card.appendChild(el("div",{class:"linea pfila"},[
       el("input",{type:"checkbox",class:"marca","aria-label":"Elegir a "+w.nombre,checked:sel.has(w.id),onchange:e=>{if(e.target.checked)sel.add(w.id);else sel.delete(w.id);barra();}}),
       el("button",{type:"button",class:"ptxt",onclick:()=>editor([w.id])},[el("b",{text:w.nombre}),
-        el("small",{text:(hecho(w.id)?hTxt(h.horas)+" h en "+h.dias+" días":"Sin calendario de "+A.anio)+((w.equipos||[]).length?" · Equipo "+w.equipos.map(eqTxt).join(" y "):"")})]),
+        el("small",{text:(hecho(w.id)?hTxt(h.horas)+" h en "+h.dias+" días"+(w.debe!=null?" · Bolsa de horas: "+bolsaTxt(bolsaDe(w.debe,h.horas,w.recup)):""):"Sin calendario de "+A.anio)+((w.equipos||[]).length?" · Equipo "+w.equipos.map(eqTxt).join(" y "):"")})]),
       el("span",{class:"pill "+ec,text:et}),
       f&&f.firmado_en?el("button",{type:"button",class:"btn sec peq",text:"PDF",onclick:()=>pdfFirmas([f.id],"Calendario-"+A.anio+"-"+limpio(w.nombre))}):null,
       f&&f.firmado_en&&!f.conforme&&f.comentario?el("div",{class:"pobs",text:f.comentario}):null]));});
@@ -39,6 +46,12 @@ async function vPers(y0){const cont=el("div",null,el("div",{class:"empty",text:"
       el("button",{class:"btn sec peq",text:"Enviar a firmar",onclick:()=>enviarP([...sel])}),
       el("button",{class:"btn peq",text:"Hacer su calendario",onclick:()=>editor([...sel])}));}
   barra();window.scrollTo(0,y0||0);}
+
+function formConv(){let h=A.P.conv!=null?hTxt(A.P.conv):"";
+  dlg("Horas de convenio · "+A.anio,el("div",null,[el("p",{class:"hint",style:"margin-top:0",text:"Las horas al año de una jornada completa según el convenio. A quien tenga jornada parcial le toca su parte (por ejemplo, 16 h de 35). Lo que no llegue a hacer con su calendario queda en su bolsa de horas."}),
+    el("label",{class:"f"},[el("span",{text:"Horas al año (jornada completa)"}),el("input",{inputmode:"decimal",value:h,oninput:e=>h=e.target.value})])]),
+    [{t:"Cancelar",cls:"sec"},{t:"Guardar",cls:"ok",fn:async()=>{const n=numH(h);if(!(n>0&&n<=3000)){toast("Escribe las horas del año (por ejemplo 1592)");return false;}
+      await rpc("cal_conv_guardar",{p_tok:S.tok,p_anio:A.anio,p_horas:n});toast("Horas de convenio guardadas");vJefe();}}]);}
 
 function enviarP(ids){const P=A.P,ok=ids.filter(id=>P.H[id]&&P.H[id].marcados>0),sin=ids.filter(id=>!ok.includes(id));
   const nom=id=>(P.T.find(w=>w.id===id)||{}).nombre||"";
@@ -62,10 +75,10 @@ function partida(w,fab){const hs=horasSemana(w.horario),m={},eq=(w.equipos||[])[
 
 async function editor(ids){const P=A.P,W=ids.map(id=>P.T.find(w=>w.id===id)).filter(Boolean);if(!W.length)return;
   window.scrollTo(0,0);v.textContent="";v.appendChild(el("div",{class:"empty",text:"Cargando…"}));
-  let R;try{R=await rpc("cal_p_ver",{p_tok:S.tok,p_anio:A.anio,p_trab:W.map(w=>w.id)})||{};}catch(e){toast(e.message);return vJefe();}
+  let R,RC;try{[R,RC]=await Promise.all([rpc("cal_p_ver",{p_tok:S.tok,p_anio:A.anio,p_trab:W.map(w=>w.id)}),rpc("cal_rec_ver",{p_tok:S.tok,p_anio:A.anio,p_trab:W.map(w=>w.id)})]);R=R||{};}catch(e){toast(e.message);return vJefe();}
   const porT={};(R.dias||[]).forEach(d=>{(porT[d.trabajador]=porT[d.trabajador]||{})[d.fecha]={tipo:d.tipo,horas:d.horas==null?null:+d.horas,nombre:d.nombre||null};});
   const base=W.find(w=>porT[w.id]);
-  const E={W,ids:W.map(w=>w.id),fab:R.fab||[],vac:R.vac||[],nuevas:new Set(),modo:"horas",pincel:"8",cambiado:false,
+  const E={W,ids:W.map(w=>w.id),fab:R.fab||[],vac:R.vac||[],rec:Array.isArray(RC)?RC:[],nuevas:new Set(),modo:"horas",pincel:"8",cambiado:false,
     dias:base?Object.assign({},porT[base.id]):partida(W[0],R.fab||[]),de:base?base.nombre:null,conGuardado:W.filter(w=>porT[w.id]).length};
   /* el pincel empieza con las horas que más se repiten */
   const cuenta={};Object.values(E.dias).forEach(x=>{if(x.tipo==="trabaja")cuenta[x.horas]=(cuenta[x.horas]||0)+1;});
@@ -100,6 +113,7 @@ function pintaEd(E){v.textContent="";
   v.appendChild(el("p",{class:"hint",style:"margin:0 0 8px",text:"Elige arriba qué poner (unas horas, festivo, puente, descanso o vacaciones) y toca los días: se suma al momento. Tocar otra vez lo quita."}));
   const hojaBox=el("div",{class:"hoja"});v.appendChild(hojaBox);
   const vacBox=el("div");v.appendChild(vacBox);
+  const bolBox=el("div");v.appendChild(bolBox);
   v.appendChild(el("div",{class:"barra-ab"},[el("button",{class:"btn sec",text:"Salir",onclick:salir}),
     el("button",{class:"btn ok",text:"Guardar",onclick:async e=>{const lista=Object.keys(E.dias).sort().map(f=>({fecha:f,tipo:E.dias[f].tipo,horas:E.dias[f].horas,nombre:E.dias[f].nombre}));
       if(!lista.length&&!confirm("El calendario está vacío. ¿Guardarlo así?"))return;
@@ -120,10 +134,13 @@ function pintaEd(E){v.textContent="";
 
   function refresh(){
     const cu=E.W.map(w=>{let h=0,d=0;Object.entries(E.dias).forEach(([f,x])=>{if(x.tipo==="trabaja"&&!vacDe(w.id,f)){h+=x.horas;d++;}});return {w,h:Math.round(h*100)/100,d};});
-    const igual=cu.every(c=>c.h===cu[0].h&&c.d===cu[0].d);
+    cu.forEach(c=>{c.rec=E.rec.filter(r=>r.trabajador===c.w.id).reduce((a,r)=>a+(+r.horas||0),0);c.b=bolsaDe(c.w.debe,c.h,c.rec);});
+    const igual=cu.every(c=>c.h===cu[0].h&&c.d===cu[0].d&&c.b===cu[0].b);
     cont.textContent="";
-    if(igual)cont.append(el("span",null,["Horas del año: ",el("b",{text:hTxt(cu[0].h)+" h"})," en "+cu[0].d+" días de trabajo"]));
-    else cu.forEach(c=>cont.append(el("span",null,[nom1(c.w.nombre)+": ",el("b",{text:hTxt(c.h)+" h"})," ("+c.d+" días)"])));
+    if(igual){cont.append(el("span",null,["Horas del año: ",el("b",{text:hTxt(cu[0].h)+" h"})," en "+cu[0].d+" días de trabajo"]));
+      if(cu[0].b!=null)cont.append(el("span",null,["Convenio: "+hTxt(cu[0].w.debe)+" h · Bolsa de horas: ",el("b",{text:bolsaTxt(cu[0].b)})]));}
+    else cu.forEach(c=>cont.append(el("span",null,[nom1(c.w.nombre)+": ",el("b",{text:hTxt(c.h)+" h"})," ("+c.d+" días)"+(c.b!=null?" · bolsa: "+bolsaTxt(c.b):"")])));
+    pintaBolsa(cu);
     hojaBox.textContent="";
     hojaBox.append(hojaP(A.anio,E.dias,f=>E.ids.every(id=>vacDe(id,f)),{tap:tocar}),leyendaP());
     /* vacaciones: las guardadas (se tocan para cambiarlas) y las nuevas */
@@ -136,6 +153,40 @@ function pintaEd(E){v.textContent="";
           N.map(x=>el("span",{class:"chip vacchip nueva",text:tramoTxt(x)+" · sin guardar"}))]):el("span",{class:"hint",style:"flex-basis:100%;margin:0",text:"Sin vacaciones en "+A.anio})]));});
     card.appendChild(el("p",{class:"hint",style:"padding:0 14px",text:"Los días de vacaciones no suman horas. Las que tocas en el calendario se guardan al pulsar Guardar."}));
     vacBox.appendChild(card);}
+  /* bolsa de horas: lo que le toca, lo que hace con el calendario, lo recuperado y lo que queda; y apuntar horas recuperadas */
+  function pintaBolsa(cu){bolBox.textContent="";
+    const card=el("div",{class:"card",style:"margin-top:12px"},el("div",{class:"hd"},el("h2",{text:"Bolsa de horas"})));
+    if(A.P.conv==null){card.appendChild(el("p",{class:"hint",style:"padding:0 14px",text:"Pon las horas de convenio de "+A.anio+" en la lista de trabajadores para calcular la bolsa."}));bolBox.appendChild(card);return;}
+    cu.forEach(c=>{const w=c.w,R=E.rec.filter(r=>r.trabajador===w.id);
+      card.appendChild(el("div",{class:"linea",style:"flex-wrap:wrap"},[el("b",{style:"flex:1;min-width:150px",text:w.nombre}),
+        el("button",{class:"btn sec peq",text:"＋ Horas recuperadas",onclick:()=>formRec({trabajador:w.id},w.nombre)}),
+        el("div",{class:"bolsa",style:"flex-basis:100%"},[
+          el("span",null,["Le tocan ",el("b",{text:hTxt(w.debe)+" h"}),w.debe_propio!=null?" (puesto a mano)":w.horas_contrato&&+String(w.horas_contrato).replace(",",".")<35?" ("+w.horas_contrato+" h de 35)":""," ",
+            el("button",{type:"button",class:"enlace",text:"cambiar",onclick:()=>formDebe(w)})]),
+          el("span",null,["Calendario ",el("b",{text:hTxt(c.h)+" h"})]),
+          el("span",null,["Recuperadas ",el("b",{text:hTxt(c.rec)+" h"})]),
+          el("span",{class:c.b>0.004?"falta":""},["Bolsa: ",el("b",{text:bolsaTxt(c.b)})])]),
+        R.length?el("div",{class:"chips",style:"flex-basis:100%"},R.map(r=>el("button",{type:"button",class:"chip",text:fTxt(r.fecha)+" · "+hTxt(r.horas)+" h"+(r.nota?" · "+r.nota:""),onclick:()=>formRec(r,w.nombre)}))):null]));});
+    card.appendChild(el("p",{class:"hint",style:"padding:0 14px",text:"La bolsa son las horas del convenio que no hace con su calendario. Cuando las recupere (por ejemplo, un sábado), apúntalas aquí y la bolsa baja."}));
+    bolBox.appendChild(card);}
+  function formRec(r0,nombre){const r=Object.assign({fecha:hoyISO(),horas:"",nota:""},r0);let h=r.horas?hTxt(r.horas):"";
+    const bot=[{t:"Cancelar",cls:"sec"}];
+    if(r.id)bot.push({t:"Quitar",cls:"sec",fn:async()=>{await rpc("cal_rec_borrar",{p_tok:S.tok,p_id:r.id});E.rec=E.rec.filter(x=>x.id!==r.id);toast("Quitadas");refresh();}});
+    bot.push({t:"Guardar",cls:"ok",fn:async()=>{const n=numH(h);if(!(n>0&&n<=24)){toast("Escribe las horas (entre 0 y 24)");return false;}if(!r.fecha){toast("Pon la fecha");return false;}
+      const g=await rpc("cal_rec_guardar",{p_tok:S.tok,p:{id:r.id||null,trabajador:r.trabajador,anio:A.anio,fecha:r.fecha,horas:n,nota:r.nota}});
+      E.rec=E.rec.filter(x=>x.id!==g.id).concat([{id:g.id,trabajador:g.trabajador,fecha:g.fecha,horas:+g.horas,nota:g.nota}]);syncRec();toast("Horas recuperadas apuntadas");refresh();}});
+    dlg("Horas recuperadas · "+nom1(nombre),el("div",null,[
+      el("label",{class:"f"},[el("span",{text:"Día"}),el("input",{type:"date",value:r.fecha,oninput:e=>r.fecha=e.target.value})]),
+      el("label",{class:"f"},[el("span",{text:"Horas"}),el("input",{inputmode:"decimal",value:h,placeholder:"p. ej. 4",oninput:e=>h=e.target.value})]),
+      el("label",{class:"f"},[el("span",{text:"Nota (opcional)"}),el("input",{value:r.nota||"",placeholder:"p. ej. limpieza nave 2 el sábado",oninput:e=>r.nota=e.target.value})])]),bot);}
+  /* lo recuperado también cuenta en la lista de trabajadores */
+  function syncRec(){E.W.forEach(w=>{w.recup=E.rec.filter(r=>r.trabajador===w.id).reduce((a,r)=>a+(+r.horas||0),0);});}
+  function formDebe(w){let h=w.debe_propio!=null?hTxt(w.debe_propio):"";
+    dlg("Horas que le tocan · "+nom1(w.nombre),el("div",null,[el("p",{class:"hint",style:"margin-top:0",text:"Por defecto le toca la parte de su jornada del convenio ("+hTxt(A.P.conv)+" h la jornada completa). Si a esta persona le toca otra cifra, escríbela; déjalo vacío para volver a la cuenta normal."}),
+      el("label",{class:"f"},[el("span",{text:"Horas al año"}),el("input",{inputmode:"decimal",value:h,oninput:e=>h=e.target.value})])]),
+      [{t:"Cancelar",cls:"sec"},{t:"Guardar",cls:"ok",fn:async()=>{const n=String(h).trim()===""?null:numH(h);if(n!=null&&!(n>=0&&n<=3000)){toast("Escribe las horas del año");return false;}
+        await rpc("cal_pconv_guardar",{p_tok:S.tok,p_trab:w.id,p_anio:A.anio,p_horas:n});
+        const hc=numH(w.horas_contrato);w.debe_propio=n;w.debe=n!=null?n:Math.round(A.P.conv*Math.min(isNaN(hc)?35:hc,35)/35*100)/100;toast("Guardado");refresh();}}]);}
   /* después de guardar o quitar unas vacaciones desde su ventana */
   function alVac(r,id){if(id)E.vac=E.vac.filter(x=>x.id!==id);if(r&&r.id)E.vac.push({id:r.id,trabajador:r.trabajador,desde:r.desde,hasta:r.hasta,nota:r.nota});refresh();}
   refresh();}
