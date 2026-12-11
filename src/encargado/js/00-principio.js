@@ -1,7 +1,7 @@
 
 (function(){
 const URL_SB="https://uddejncrjcyyaxjocbpj.supabase.co",KEY="sb_publishable_UqnQLvLkCI0kk_y1KDt94Q_ccYmLw2i";
-const ERR={DEMASIADAS:"Demasiados trabajos de golpe (máximo 300)",SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",FALTA_TITULO:"Pon un título",FALTA_TIPO:"Elige qué pasa",FECHAS_MAL:"Las fechas están al revés",ARCHIVO_TIPO:"La foto no vale",ARCHIVO_GRANDE:"Demasiadas fotos: quita alguna"};
+const ERR={TIPO_ARCHIVO:"Ese tipo de archivo no vale: usa PDF, foto (JPG o PNG), Excel o Word",ARCHIVO_GRANDE:"El archivo es demasiado grande (máximo 10 MB)",ARCHIVO_NO_SUBIDO:"El archivo no ha llegado a subirse. Prueba otra vez.",DEMASIADAS:"Demasiados trabajos de golpe (máximo 300)",SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",FALTA_TITULO:"Pon un título",FALTA_TIPO:"Elige qué pasa",FECHAS_MAL:"Las fechas están al revés",ARCHIVO_TIPO:"La foto no vale",ARCHIVO_GRANDE:"Demasiadas fotos: quita alguna"};
 const $=id=>document.getElementById(id);
 function el(t,a,k){const e=document.createElement(t);if(a)for(const x in a){const v=a[x];if(v==null||v===false)continue;if(x==="text")e.textContent=v;else if(x.startsWith("on"))e[x]=v;else e.setAttribute(x,v===true?"":v);}
   (Array.isArray(k)?k:k!=null?[k]:[]).flat(9).forEach(c=>{if(c==null||c===false)return;e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
@@ -75,6 +75,23 @@ async function pinta(){const v=$("v");v.textContent="";
 const re=()=>pinta();
 
 /* ---------------- INSTRUCCIONES ---------------- */
+/* documentos adjuntos (calendario, planos…): van al almacén privado «docs» de Supabase */
+const TIPOS_DOC={"application/pdf":"PDF","image/jpeg":"Foto","image/png":"Foto","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"Excel","application/vnd.openxmlformats-officedocument.wordprocessingml.document":"Word"};
+const MAX_DOC=10*1024*1024;
+const tamTxt=n=>n>=1048576?(n/1048576).toLocaleString("es-ES",{maximumFractionDigits:1})+" MB":Math.max(1,Math.round(n/1024))+" KB";
+async function subirDoc(traspaso,f){
+  const r=await rpc("enc_adjunto_reservar",{p_tok:S.tok,p_traspaso:traspaso,p_nombre:f.name,p_tipo:f.type,p_tamano:f.size});
+  const x=await fetch(URL_SB+"/storage/v1/object/docs/"+r.ruta,{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":f.type},body:f});
+  if(!x.ok)throw new Error("No se pudo subir «"+f.name+"» ("+x.status+")");
+  await rpc("enc_adjunto_confirmar",{p_tok:S.tok,p_id:r.id});}
+async function abrirDoc(a){const w=window.open("","_blank");
+  try{const ruta=await rpc("enc_adjunto_abrir",{p_tok:S.tok,p_id:a.id});
+    const x=await fetch(URL_SB+"/storage/v1/object/sign/docs/"+ruta,{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"},body:JSON.stringify({expiresIn:600})});
+    const j=await x.json().catch(()=>({}));if(!x.ok||!j.signedURL)throw new Error("No se ha podido abrir el documento");
+    const url=URL_SB+"/storage/v1"+j.signedURL+"&download="+encodeURIComponent(a.nombre);
+    if(w)w.location.href=url;else location.href=url;}
+  catch(e){if(w)w.close();toast(e.message);}}
+const botonDoc=a=>el("button",{type:"button",class:"doc",onclick:()=>abrirDoc(a),"aria-label":"Abrir "+a.nombre},[el("b",{text:TIPOS_DOC[a.tipo]||"Archivo"}),el("span",{text:a.nombre}),a.tamano?el("small",{text:tamTxt(a.tamano)}):null]);
 async function vInicio(v){
   if(esJefe())v.appendChild(el("button",{class:"btn grande",text:"＋ Dejar instrucciones al encargado",onclick:()=>formTraspaso({})}));
   else v.appendChild(el("p",{class:"hint",text:"Aquí te salen las instrucciones que te deja Cristian cuando no está. Léelas y pulsa «Leído» para que sepa que las tienes."}));
@@ -95,8 +112,23 @@ function tarjetaT(x){const sinLeer=!x.leido_en;
     acc.push(el("button",{class:"btn sec peq",text:"Quitar",onclick:async()=>{if(!confirm("¿Quitar estas instrucciones?"))return;try{await rpc("enc_traspaso_borrar",{p_tok:S.tok,p_id:x.id});toast("Quitadas");re();}catch(e){toast(e.message);}}}));}
   return el("div",{class:"it"+(sinLeer&&!esJefe()?" nuevo":""),id:"t-"+x.id},[el("div",{class:"t",text:x.titulo}),
     el("div",{class:"meta"},[el("span",{text:""+fechas}),esJefe()?el("span",{class:"pill "+(sinLeer?"warn":"ok"),text:sinLeer?"Sin leer todavía":"Leído por "+nom1(x.leido_por_n)+" · "+cuando(x.leido_en)}):(sinLeer?el("span",{class:"pill warn",text:"Nuevo"}):el("span",{class:"pill ok",text:"Leído"}))]),
-    x.texto?el("div",{class:"tx",text:x.texto}):null,acc.length?el("div",{class:"row"},acc):null]);}
+    x.texto?el("div",{class:"tx",text:x.texto}):null,
+    (x.adjuntos||[]).length?el("div",{class:"docs"},x.adjuntos.map(botonDoc)):null,
+    acc.length?el("div",{class:"row"},acc):null]);}
 function formTraspaso(x0){const x=Object.assign({desde:sabado(),hasta:sumaD(sabado(),1),titulo:"",texto:""},x0);
+  /* documentos: los que ya tiene (se pueden quitar) y los nuevos que se suben al enviar */
+  const ya=(x.adjuntos||[]).slice(),quitar=new Set(),nuevos=[];
+  const docsBox=el("div",{class:"docs"});
+  const pintaDocs=()=>{docsBox.textContent="";
+    ya.forEach(a=>{const q=quitar.has(a.id);docsBox.appendChild(el("div",{class:"doc"+(q?" quitado":"")},[el("b",{text:TIPOS_DOC[a.tipo]||"Archivo"}),el("span",{text:a.nombre}),
+      el("button",{type:"button",class:"btn sec peq",text:q?"Deshacer":"Quitar",onclick:()=>{q?quitar.delete(a.id):quitar.add(a.id);pintaDocs();}})]));});
+    nuevos.forEach((f,i)=>docsBox.appendChild(el("div",{class:"doc nuevo"},[el("b",{text:TIPOS_DOC[f.type]}),el("span",{text:f.name}),el("small",{text:tamTxt(f.size)}),
+      el("button",{type:"button",class:"btn sec peq",text:"Quitar",onclick:()=>{nuevos.splice(i,1);pintaDocs();}})])));};
+  const elegir=el("label",{class:"btn sec",style:"display:block;text-align:center;cursor:pointer"},["＋ Adjuntar documento",
+    el("input",{type:"file",multiple:true,accept:Object.keys(TIPOS_DOC).join(",")+",.pdf,.xlsx,.docx",style:"display:none",onchange:e=>{
+      [...e.target.files].forEach(f=>{if(!TIPOS_DOC[f.type]){toast("«"+f.name+"»: "+ERR.TIPO_ARCHIVO);return;}if(f.size>MAX_DOC){toast("«"+f.name+"»: "+ERR.ARCHIVO_GRANDE);return;}nuevos.push(f);});
+      e.target.value="";pintaDocs();}})]);
+  pintaDocs();
   const dI=inp(x.desde,v=>x.desde=v,{type:"date"}),hI=inp(x.hasta,v=>x.hasta=v,{type:"date"});
   const rap=(t,d,h)=>el("button",{type:"button",class:"chip",text:t,onclick:()=>{x.desde=d;x.hasta=h;dI.value=d;hI.value=h;}});
   const h=hoyISO();
@@ -105,9 +137,13 @@ function formTraspaso(x0){const x=Object.assign({desde:sabado(),hasta:sumaD(saba
     el("div",{class:"row"},[fld("Desde",dI),fld("Hasta",hI)]),
     fld("Título",inp(x.titulo,v=>x.titulo=v,{placeholder:"p. ej. Fin de semana 24-25: limpieza F28"})),
     fld("Qué tiene que hacer o tener en cuenta",area(x.texto,v=>x.texto=v,7)),
+    el("div",{class:"f"},[el("span",{text:"Documentos (calendario, planos…): PDF, foto, Excel o Word, hasta 10 MB"}),docsBox,elegir]),
     el("p",{class:"hint",text:"Le llega un aviso al móvil. Cuando lo lea, aquí verás «Leído»."+(x.id?" Si lo cambias, tendrá que volver a leerlo.":"")})]),
     [{t:"Cancelar",cls:"sec"},{t:x.id?"Guardar":"Enviar",cls:"ok",fn:async()=>{if(!x.titulo.trim()){toast("Pon un título");return false;}if(x.hasta<x.desde){toast("Las fechas están al revés");return false;}
-      await rpc("enc_traspaso_guardar",{p_tok:S.tok,p:{id:x.id||null,desde:x.desde,hasta:x.hasta,titulo:x.titulo,texto:x.texto}});toast("Enviado al encargado");re();}}]);}
+      const g=await rpc("enc_traspaso_guardar",{p_tok:S.tok,p:{id:x.id||null,desde:x.desde,hasta:x.hasta,titulo:x.titulo,texto:x.texto}});
+      for(const id of quitar)await rpc("enc_adjunto_borrar",{p_tok:S.tok,p_id:id});
+      const mal=[];for(let i=0;i<nuevos.length;i++){toast("Subiendo documento "+(i+1)+" de "+nuevos.length+"…");try{await subirDoc(g.id,nuevos[i]);}catch(e){mal.push(nuevos[i].name);}}
+      if(mal.length)toast("Enviado, pero no se han podido subir: "+mal.join(", ")+". Ábrelo con «Cambiar» y vuelve a adjuntarlos.");else toast("Enviado al encargado");re();}}]);}
 
 
 /* ---------------- IMPORTAR TRABAJOS DEL FIN DE SEMANA DESDE EXCEL ---------------- */
