@@ -34,7 +34,7 @@ create or replace function _cal_debe(p_trab uuid, p_anio int) returns numeric
 language sql stable security definer set search_path = public as $$
   select coalesce(
     (select horas from cal_pconv where trabajador = p_trab and anio = p_anio),
-    (select round(c.horas * least(coalesce(case when w.horas_contrato ~ '^\s*\d+([.,]\d+)?\s*$' then replace(trim(w.horas_contrato), ',', '.')::numeric end, 35), 35) / 35, 2)
+    (select round(c.horas * least(coalesce(case when w.horas_contrato::text ~ '^\s*\d+([.,]\d+)?\s*$' then replace(trim(w.horas_contrato::text), ',', '.')::numeric end, 35), 35) / 35, 2)
        from cal_convenio c, trabajadores w where c.anio = p_anio and w.id = p_trab));
 $$;
 -- horas del calendario de un trabajador en el año (sin los días de vacaciones)
