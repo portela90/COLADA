@@ -2972,3 +2972,22 @@ test('Pedir: en envases completos y lo no crítico no avisa (sigue en la lista d
   expect(await page.evaluate(() => window.__D.cat.app.articulos.find(a => a.id === 'talP').sinAviso)).toBe(true);
   expect(err).toEqual([]);
 });
+
+test('Pedir al taller que traiga: cada eje dice en qué máquinas va', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(1200);
+  await page.evaluate(() => [...document.querySelectorAll('#tabs button')].find(b => b.textContent.includes('Más')).click());
+  await page.locator('.tile .tt', { hasText: /^Ejes$/ }).click(); await page.waitForTimeout(300);
+  await page.locator('button[aria-label="Más acciones de ejes"]').click(); await page.waitForTimeout(200);
+  await page.locator('.acc-menu button', { hasText: 'Pedir al taller que traiga' }).click(); await page.waitForTimeout(400);
+  const d = page.locator('.dlg').last();
+  const fila = d.locator('label.it').first();
+  await expect(fila.locator('.t2')).toContainText('Máquinas: ');
+  const esperado = await page.evaluate(() => {
+    const ds = document.querySelectorAll('.dlg'); const t = ds[ds.length - 1].querySelector('label.it .t1').textContent;
+    const e = Object.values(window.__D.ejes).find(x => x.cod === t);
+    const m = (window.__D.cat.app.modelos || []).find(x => x.cod === e.mod);
+    return m && m.iny; });
+  expect(esperado).toBeTruthy();
+  expect(err).toEqual([]);
+});

@@ -407,9 +407,12 @@ function trasRecibir(list){const cs=new Set();list.forEach(e=>{const m=modelo(e.
 async function recibir(list,f,alb,res,obs,imp){const ups=[];list.forEach(e=>{const ab=abiertaDe(e.cod);if(!ab)return;
   if(res==="ok")ups.push([ab,Object.assign({res:"ok",rec:f,alb:alb||ab.alb||null},imp>0?{imp}:{})]);else ups.push([ab,{nook:true,dev:f,obs:obs||null,alb:alb||ab.alb||null}]);});
   if(ups.length)await updReps(ups);for(const e of list)await updEje(e,{estado:res==="ok"?"planta":"devuelto"});}
+/* máquinas en las que va el eje (las que siguen en la fábrica) */
+const maqsEjeTxt=e=>{const vivas=new Set((cat.maquinas||[]).map(m=>m.cod)),M=maqsDeEje(e),V=M.filter(c=>vivas.has(c));
+  return V.length?"Máquinas: "+V.join(", "):M.length?"Sin máquina ("+M.join(", ")+" de baja)":"Sin máquina asignada";};
 function checkList(list,marc){const sel0=new Set(marc instanceof Set?Array.from(marc):marc?list.map(e=>e.id):[]);
   const box=el("div",{class:"card"},el("div",{class:"lst"},list.map(e=>{const ab=abiertaDe(e.cod);return el("label",{class:"chk it",style:"cursor:pointer"},[el("input",{type:"checkbox",checked:sel0.has(e.id),onchange:ev=>{ev.target.checked?sel0.add(e.id):sel0.delete(e.id);}}),
-    el("div",{class:"ppal"},[el("div",{class:"t1",text:e.cod}),el("div",{class:"t2",text:[ejeRef(e),ab&&ab.desp,ab&&ab.env?diasAb(ab)+" días":null,ab&&ab.traer?"ya pedido el "+fmtF(ab.traer):null].filter(Boolean).join(" · ")}),modBajo(e.mod)?el("span",{class:"pill bad",style:"margin-top:3px",text:"Modelo en el mínimo"}):null])]);})));
+    el("div",{class:"ppal"},[el("div",{class:"t1",text:e.cod}),el("div",{class:"t2",text:[ejeRef(e),maqsEjeTxt(e),ab&&ab.desp,ab&&ab.env?diasAb(ab)+" días":null,ab&&ab.traer?"ya pedido el "+fmtF(ab.traer):null].filter(Boolean).join(" · ")}),modBajo(e.mod)?el("span",{class:"pill bad",style:"margin-top:3px",text:"Modelo en el mínimo"}):null])]);})));
   return{box,sel:()=>list.filter(e=>sel0.has(e.id))};}
 function telWA(t){let d=String(t||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.length===9)d="34"+d;return d;}
 /* ejes ya pedidos al taller del grupo y si bastan para salir del mínimo (en planta > mínimo) */
@@ -436,7 +439,7 @@ function listaPedir(){return ejes.filter(e=>(e.estado==="reparacion"||e.estado==
 function dlgListaPedir(){const L=listaPedir();if(!L.length){toast("La lista está vacía");return;}
   const f={prov:(cat.ajustes||{}).taller||(cat.proveedores[0]||{}).id||""};
   dlg("Para pedir al taller ("+L.length+")",[fld("Taller",sel("lpProv",provOpts(),f.prov,v=>f.prov=v,"—")),
-    el("div",{class:"lst"},L.map(e=>{const ab=abiertaDe(e.cod);return el("div",{class:"it",style:"cursor:default"},[el("div",{class:"ppal"},[el("div",{class:"t1",text:e.cod+" · "+ejeRef(e)}),el("div",{class:"t2",text:"En el taller desde el "+fmtF(ab.env)+" · "+(diasAb(ab)||0)+" días lab."})]),
+    el("div",{class:"lst"},L.map(e=>{const ab=abiertaDe(e.cod);return el("div",{class:"it",style:"cursor:default"},[el("div",{class:"ppal"},[el("div",{class:"t1",text:e.cod+" · "+ejeRef(e)}),el("div",{class:"t2",text:maqsEjeTxt(e)+" · En el taller desde el "+fmtF(ab.env)+" · "+(diasAb(ab)||0)+" días lab."})]),
       el("button",{type:"button",class:"btn txt peq",text:"Quitar","aria-label":"Quitar "+e.cod,onclick:async()=>{try{await updReps([[ab,{apedir:null}]]);}catch(er){toast("No se pudo");return;}ab.apedir=null;cerrarDlgs();render(true);if(listaPedir().length)setTimeout(dlgListaPedir,250);}})]);})),
     el("p",{class:"hint",text:"Pulsa «Preparar WhatsApp», envíalo y luego «Ya lo he enviado»: se apuntan como pedidos y la lista se vacía."})],
     [{t:"Cerrar",cls:"sec"},{t:"Preparar WhatsApp",fn:async()=>{if(f.prov&&(cat.ajustes||{}).taller!==f.prov){cat.ajustes=Object.assign({},cat.ajustes,{taller:f.prov});try{await saveCat();}catch(e){}}
