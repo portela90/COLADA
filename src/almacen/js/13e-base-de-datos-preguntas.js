@@ -3,7 +3,10 @@
    ejes y pistones, contenedores, moldes. intencionA(q) reconoce la pregunta; pintaIntA la contesta. */
 const QM_STOP=new Set("cuantos cuantas cuanto dias dia tengo tenemos hay queda quedan quede acabar acaba acabara antes va van se dura duran aguanta pedir pido cuando que de del para la el los las en un una me nos lo con por y a al sin mas menos agotar terminar bajo minimo minimos cerca punto esta estan falta faltan revisar vale valen valor valorado".split(" "));
 const codQ=q=>{const m=q.match(/\b([fm]\d{1,3})\b/);return m?m[1].toUpperCase():null;};
-const maqDeQ=q=>{const c=codQ(q);return c?cat.maquinas.find(x=>nq(x.cod)===nq(c))||null:null;};
+/* «la 64», «máquina 25»: un número suelto vale si solo hay una máquina con ese número (F64) */
+const maqNumQ=q=>{const m=q.match(/\b(?:la|maquina|inyectora)\s+(\d{1,3})\b(?![\/.:,-]\d)(?!\s+\d)(?!\s*(?:dias?|meses?|semanas?|mm|kg|kilos?|litros?|euros?|%|ud|uds|unidades?|piston\w*|ejes?)\b)/);if(!m)return null;
+  const L=cat.maquinas.filter(x=>/^[a-z]{0,2}\s?\d{1,3}$/.test(nq(x.cod))&&+nq(x.cod).replace(/\D/g,"")===+m[1]);return L.length===1?L[0]:null;};
+const maqDeQ=q=>{const c=codQ(q);return c?cat.maquinas.find(x=>nq(x.cod)===nq(c))||null:maqNumQ(q);};
 const mqEv=e=>cat.maquinas.find(x=>x.id===e.maq)||cat.maquinas.find(x=>x.cod===e.maq)||null;
 const naveQA=q=>{const m=q.match(/\bnave\s*(1a|1b|1|2)\b/);return m?"nave "+m[1]:null;};
 const enNave=(m,n)=>!n||(m&&(" "+nq(zonaDe(m))+" ").includes(" "+n));
@@ -34,6 +37,8 @@ function intencionA(q){const o={q,maq:maqDeQ(q),cod:codQ(q),nave:naveQA(q)};cons
   if(/\bcontenedor(es)?\b/.test(q)&&!(cat.contens||[]).length)return M("sincont");
   const ct=q.match(/\b([a-e])\s?([1-5])\b/);if(ct&&(/\bcontenedor(es)?\b|\btipo\b|\bdonde (esta|estan)\b|\bcuantos\b/.test(q)))return M("rew",{rew:"contenedores "+ct[1]+ct[2]+(/\bdonde\b/.test(q)?" por dónde está":"")});
   if(/\bmoldes?\b/.test(q)&&(o.cod||/\b(en que|que) maquina\b|\bdonde esta\b/.test(q))&&!QCO.test(q))return M("molde");
+  /* «cuánto tiempo ha (a) trabajado el pistón de la 64», «cuántos días lleva puesto el pistón de la F64» → el pistón que está puesto ahora */
+  if(/\b(ha|a|han|an) (estado )?(trabajado|funcionado|puestos?|montados?)\b|\blleva(n)? (trabajando|funcionando|puestos?|montados?)\b/.test(q)&&/\b(tiempo|dias|desde cuando|hace cuanto)\b/.test(q)&&!/\bejes?\b/.test(q)&&(/\bpiston\w*\b/.test(q)||o.maq)){const nm=q.match(/\b(?:la|maquina|inyectora)\s+(\d{1,3})\b(?![\/.:,-]\d)(?!\s+\d)/);return M(o.maq?"lleva":"sincambio",{sinMaq:!o.maq&&(o.cod||(nm&&nm[1]))||null});}
   if(/\b(cuanto|cuantos dias) (dura|duran|aguanta|aguantan)\b.*\b(de media|cada uno|un piston|un eje)\b|\bde media\b.*\b(dura|duran)\b|\bduracion\b|\bcada cuanto\b.*\b(cambia|cambian|repara|reparan)\b|\bvida (media|util)\b|\bcuanto (tiempo )?(ha durado|han durado|duro|duraron)\b|\bcuanto tiempo (dura|duran|aguanta|aguantan)\b|\b(que|cuanto) tiempo (dura|duran|aguanta|aguantan|esta|estan)\b.*\b(pistone?s?|ejes?)\b|\b(pistone?s?|ejes?)\b.*\b(puestos?|montados?)\b.*\b(dura|duran|aguanta|aguantan|tiempo)\b|\b(dura|duran|aguanta|aguantan)\b.*\b(puestos?|montados?)\b/.test(q))return M("dura",{eje:/\bejes?\b/.test(q)});
   if(/\b(llevan?|lleva) mas tiempo sin (cambiar|cambio|cambios)\b|\bsin cambiar (el )?piston\b|\bhace cuanto (que )?no se cambia\b|\bultimo cambio de piston de cada\b/.test(q))return M("sincambio");
   if(/\bejes?\b/.test(q)&&o.cod&&/\b(valen|vale|sirven?|sirve|montan?|monta|lleva|para)\b/.test(q)&&!QCO.test(q))return M("ejesmaq");
@@ -113,8 +118,15 @@ function pintaIntA(I,res,pon){const h=hoy(),q=I.q;
     /* dos preguntas en una: «qué máquina tiene más consumo este mes, cuánto ha durado el pistón» */
     if(/\bmas consumo\b|\b(consume|gasta) mas\b/.test(q))add(el("button",{type:"button",class:"btn sec",style:"margin-top:8px",text:"Ver también qué máquina tiene más consumo",onclick:()=>pon("qué máquina tiene más consumo "+(P.def?"este mes":P.t))}));return;}
 
+  if(I.modo==="lleva"){const m=I.maq,u=ultimoPist(m.id);ent("cuánto lleva puesto el pistón",[m.cod]);
+    if(!u||!u.f){frase("En la "+m.cod+" no hay cambios de pistón apuntados: no sé desde cuándo está puesto el pistón.");return;}
+    const d=dias(u.f,h);frase("El pistón de la "+m.cod+" lleva "+(d<=0?"puesto desde hoy":fmtN(d)+(d===1?" día":" días")+" trabajando")+": se cambió el "+fmtF(u.f)+(u.diam?" ("+u.diam+")":"")+".");
+    const fs=[...new Set(todosPist().filter(p=>p.maq===m.id&&p.f).map(p=>p.f))].sort(),iv=[];for(let i=1;i<fs.length;i++)iv.push(dias(fs[i-1],fs[i]));
+    if(iv.length){const md=iv.reduce((s,x)=>s+x,0)/iv.length;nota("En la "+m.cod+" un pistón dura de media "+fmtN(Math.round(md))+" días"+(d>md?": este ya lleva más de lo normal.":"."));}
+    else nota("Solo hay un cambio apuntado en la "+m.cod+": todavía no se puede saber cuánto dura de media.");
+    add(el("button",{type:"button",class:"btn sec",style:"margin-top:8px",text:"Ver los cambios de pistón de la "+m.cod,onclick:()=>pon("cambios de pistón de la "+m.cod)}));return;}
   if(I.modo==="sincambio"){const L=cat.maquinas.filter(m=>enNave(m,I.nave)&&(diamDe(m)||ultimoPist(m.id))).map(m=>{const u=ultimoPist(m.id);return{m,u,d:u?dias(u.f,h):null};}).sort((a,b)=>(b.d==null?1e9:b.d)-(a.d==null?1e9:a.d));
-    ent("máquinas sin cambiar pistón",[I.nave]);const con=L.filter(x=>x.u);if(!con.length){frase("No hay cambios de pistón apuntados.");return;}
+    ent("máquinas sin cambiar pistón",[I.nave]);if(I.sinMaq)nota("No encuentro la máquina "+I.sinMaq+"; salen todas.");const con=L.filter(x=>x.u);if(!con.length){frase("No hay cambios de pistón apuntados.");return;}
     frase("La que más tiempo lleva sin cambiar pistón es la "+con[0].m.cod+": "+hace(con[0].d)+" ("+fmtF(con[0].u.f)+").");
     lista(null,L.map(x=>it(x.m.cod,x.u?"Último: "+fmtF(x.u.f)+" · "+x.u.diam:"Ningún cambio apuntado",x.d==null?"—":fmtN(x.d),"días",()=>pon("cuánto dura de media un pistón en la "+x.m.cod))));return;}
 

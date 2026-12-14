@@ -1773,6 +1773,27 @@ test('Consultas: preguntas de la revisión semanal (estoy, últimas, quién, cu�
   expect(err).toEqual([]);
 });
 
+test('Consultas: cuánto tiempo ha trabajado el pistón de la 64 (número de máquina suelto y pistón puesto ahora)', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(1200);
+  await page.evaluate(() => [...document.querySelectorAll('#tabs button')].find(b => b.textContent.includes('Más')).click());
+  await page.locator('.tile .tt', { hasText: /^Consultas$/ }).click(); await page.waitForTimeout(300);
+  const resp = async q => { await page.fill('#bdQ', q); await page.waitForTimeout(250); const t = (await page.locator('#bdRes').innerText()).replace(/\s+/g, ' '); expect(t, q).not.toMatch(/undefined|NaN/); return t; };
+  for (const q of ['Cuánto tiempo a trabajado el pistón de la 66', 'cuánto tiempo ha trabajado el pistón de la F66', 'cuántos días lleva puesto el pistón de la 66', 'cuanto tiempo lleva trabajando el piston en la maquina 66']) {
+    const t = await resp(q); expect(t, q).toContain('cuánto lleva puesto el pistón');
+    expect(t, q).toMatch(/El pistón de la F66 lleva (\d+ días? trabajando|puesto desde hoy): se cambió el/); expect(t, q).toMatch(/En la F66 un pistón dura de media \d+ días/); expect(t, q).not.toMatch(/«(tiempo|trabajado|66)»/); }
+  expect(await resp('Cuánto tiempo a trabajado el pistón de la 21')).toMatch(/El pistón de la F21 lleva/);
+  // una máquina que no existe: avisa y salen todas
+  let t = await resp('Cuánto tiempo a trabajado el pistón de la 64'); expect(t).toContain('No encuentro la máquina 64'); expect(t).toMatch(/La que más tiempo lleva sin cambiar pistón es la F\d+/);
+  // sin máquina: la lista de cuánto lleva cada una
+  expect(await resp('cuánto tiempo llevan trabajando los pistones')).toMatch(/La que más tiempo lleva sin cambiar pistón es la F\d+/);
+  // una fecha no se toma como número de máquina
+  expect(await resp('cuántos días lleva puesto el pistón desde la 21/10')).not.toContain('cuánto lleva puesto el pistón');
+  // «cuántos pistones han puesto» sigue siendo consumo, no cuánto lleva
+  expect(await resp('cuántos pistones han puesto este mes')).not.toContain('cuánto lleva puesto el pistón');
+  expect(err).toEqual([]);
+});
+
 test('Cambiar el precio de un artículo guarda el anterior (historial de precios)', async ({ page }) => {
   const err = await vigila(page);
   await page.goto(url); await page.waitForTimeout(1500);
