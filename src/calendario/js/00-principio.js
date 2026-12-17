@@ -1,7 +1,7 @@
 
 (function(){
 const URL_SB="https://uddejncrjcyyaxjocbpj.supabase.co",KEY="sb_publishable_UqnQLvLkCI0kk_y1KDt94Q_ccYmLw2i";
-const ERR={DIAS_MAL:"Hay algún día con las horas mal (entre 0 y 24) o fuera del año",FALTAN_DATOS:"Elige al menos a un trabajador",SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",NO_PERMISO:"No tienes permiso",NO_EXISTE:"Ese calendario ya no existe (puede que te hayan mandado uno nuevo)",YA_FIRMADO:"Ya estaba firmado",FIRMA_MAL:"La firma no vale, repítela",FALTA_COMENTARIO:"Escribe qué no te parece bien",FECHAS_MAL:"Las fechas están al revés",DEMASIADAS:"Demasiados días a la vez"};
+const ERR={DIAS_MAL:"Hay algún día con las horas mal (entre 0 y 24) o fuera del año",FALTAN_DATOS:"Elige al menos a un trabajador",SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",NO_PERMISO:"No tienes permiso",NO_EXISTE:"Ese calendario ya no existe (puede que te hayan mandado uno nuevo)",YA_FIRMADO:"Ya estaba firmado",FIRMA_MAL:"La firma no vale, repítela",FALTA_COMENTARIO:"Escribe qué no te parece bien",FECHAS_MAL:"Las fechas están al revés",DEMASIADAS:"Demasiados días a la vez",NO_SE_TOCA:"Eso no se puede cambiar: queda guardado como prueba",FIRMADO_NO_SE_TOCA:"Un calendario firmado no se puede cambiar ni borrar. Si hay que cambiarlo, manda uno nuevo",FECHA_FUTURA:"La fecha no puede ser de días que aún no han llegado",TIPO_ARCHIVO:"Ese tipo de archivo no vale (PDF, foto, Excel o Word)",ARCHIVO_GRANDE:"El archivo es muy grande (máximo 10 MB)",ARCHIVO_NO_SUBIDO:"El archivo no se ha subido. Prueba otra vez",FALTA_MOTIVO:"Escribe por qué lo quitas"};
 const $=id=>document.getElementById(id);
 function el(t,a,k){const e=document.createElement(t);if(a)for(const x in a){const v=a[x];if(v==null||v===false)continue;if(x==="text")e.textContent=v;else if(x.startsWith("on"))e[x]=v;else e.setAttribute(x,v===true?"":v);}
   (Array.isArray(k)?k:k!=null?[k]:[]).flat(9).forEach(c=>{if(c==null||c===false)return;e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
@@ -99,6 +99,7 @@ const tramoTxt=x=>x.desde===x.hasta?fTxt(x.desde):fTxt(x.desde)+" – "+fTxt(x.h
 
 /* ---------- PDF (A4 apaisado, 1 página por trabajador) ---------- */
 async function pdfDe(lista){await cargaJS("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js","jspdf");
+  if(lista.some(F=>F.codigo))await cargaJS("https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js","qrcode").catch(()=>{});
   const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
   const hex=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
   lista.forEach((F,pi)=>{if(pi)doc.addPage();const D=F.datos,anio=D.anio,eq=D.equipo,P=D.modo==="persona";const mapa={};(D.dias||[]).forEach(d=>mapa[d.fecha]=d);const vac=D.vac||[];
@@ -108,6 +109,7 @@ async function pdfDe(lista){await cargaJS("https://cdnjs.cloudflare.com/ajax/lib
     doc.text([D.empresa,D.centro].filter(Boolean).join(" · ")+(P?" · "+hTxt(RP.horas)+" horas en "+RP.lab+" días de trabajo"+(D.debe!=null&&D.bolsa!=null?" · Convenio "+hTxt(D.debe)+" h · Bolsa de horas "+(D.bolsa>0.004?hTxt(D.bolsa)+" h por hacer":D.bolsa<-0.004?hTxt(-D.bolsa)+" h de más":"al día"):""):" · Equipo "+(eq==="Finde"?"fin de semana":"de semana")),12,18.5);
     doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(22,33,44);doc.text(D.nombre||"",285,13,{align:"right"});
     doc.setFont("helvetica","normal");doc.setFontSize(8);const ht=horarioTxt(D.horario);if(ht)doc.text("Horario habitual: "+ht,285,18.5,{align:"right",maxWidth:150});
+    if(F.codigo){doc.setFontSize(7);doc.setTextColor(90,100,110);doc.text("Código de comprobación "+codTxt(F.codigo)+" · ver hoja de pruebas",285,22.3,{align:"right"});}
     /* 12 meses en 4 columnas x 3 filas */
     const X0=12,Y0=23,W=68.25,H=43,cw=W/7.4,ch=5.0;
     for(let m=0;m<12;m++){const cx=X0+(m%4)*(W+0.7),cy=Y0+Math.floor(m/4)*(H+1.5);
@@ -133,12 +135,15 @@ async function pdfDe(lista){await cargaJS("https://cdnjs.cloudflare.com/ajax/lib
     /* firma */
     const sx=196,sy=ly-2;doc.setDrawColor(200,208,216);doc.roundedRect(sx,sy,89,207-sy,2,2,"S");
     doc.setFontSize(8);doc.setFont("helvetica","bold");doc.setTextColor(22,33,44);
-    if(F.firmado_en){doc.text(F.conforme?"Recibido y conforme":"Recibido, con observaciones",sx+3,sy+5);
+    if(F.caja){doc.setTextColor(31,78,121);doc.text(F.caja.titulo,sx+3,sy+5);doc.setFont("helvetica","normal");doc.setFontSize(7.2);doc.setTextColor(40,50,60);
+      let yc=sy+10;(F.caja.lineas||[]).forEach(t=>{const ln=doc.splitTextToSize(t,83);if(yc+ln.length*3.1>205)return;doc.text(ln,sx+3,yc);yc+=ln.length*3.1+1.2;});}
+    else if(F.firmado_en){doc.text(F.conforme?"Recibido y conforme":"Recibido, con observaciones",sx+3,sy+5);
       doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("Firmado el "+cuando(F.firmado_en),sx+3,sy+9);
       if(!F.conforme&&F.comentario)doc.text("Observaciones: "+F.comentario,sx+3,sy+13,{maxWidth:83});
       if(F.firma){try{const ip=doc.getImageProperties(F.firma);const hh=Math.min(16,207-sy-(F.comentario?24:16)),ww=Math.min(60,ip.width*hh/ip.height);doc.addImage(F.firma,"PNG",sx+86-ww,207-hh-4,ww,hh);}catch(e){}}
       doc.text(D.nombre||"",sx+3,205);}
-    else{doc.text("Recibido y conforme:",sx+3,sy+5);doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("Pendiente de firma",sx+3,sy+9);}});
+    else{doc.text("Recibido y conforme:",sx+3,sy+5);doc.setFont("helvetica","normal");doc.setFontSize(7);doc.text("Pendiente de firma",sx+3,sy+9);}
+    if(F.codigo)hojaPruebas(doc,F);});
   return doc;}
 function guardaPDF(doc,nombre){const a=el("a",{href:URL.createObjectURL(doc.output("blob")),download:nombre});document.body.appendChild(a);a.click();a.remove();}
 const limpio=t=>String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);
@@ -166,6 +171,7 @@ const esJefe=()=>S.yo&&S.yo.rol==="admin";
 const A={anio:null,eq:"Semana",R:null,mapa:{},modo:false,ini:null,tab:"pers"};
 
 (async function inicio(){
+  if(Q.has("v"))return vComprobar(Q.get("v"));
   if(!S.tok||!S.yo){v.appendChild(el("div",{class:"card"},el("div",{class:"bd"},[el("p",{text:"Primero entra en la app de limpieza con tu nombre y tu PIN."}),el("a",{class:"btn",href:"limpieza.html",text:"Ir a la app"})])));return;}
   $("who").textContent=nom1(S.yo.nombre);
   if(Q.get("f"))return verFirma(Q.get("f"));
@@ -199,7 +205,8 @@ async function verFirma(id,volver){v.textContent="";v.appendChild(el("div",{clas
   if(F.firmado_en){
     v.appendChild(el("div",{class:"card"},el("div",{class:"bd"},[el("p",{style:"margin:0 0 6px;font-weight:700;color:var(--ok)",text:"Firmado el "+cuando(F.firmado_en)+(F.conforme?" · Recibido y conforme":" · Con observaciones")}),
       F.comentario?el("p",{style:"margin:0 0 8px",text:"Observaciones: "+F.comentario}):null,
-      el("button",{class:"btn sec",text:"Descargar PDF",onclick:async()=>{try{guardaPDF(await pdfDe([F]),"Calendario-"+D.anio+"-"+limpio(D.nombre)+".pdf");}catch(e){toast(e.message);}}})])));return;}
+      F.codigo?el("p",{class:"hint codigo",style:"margin:0 0 8px"},["Código de comprobación: ",el("b",{text:codTxt(F.codigo)}),". Tu calendario firmado ya no se puede cambiar. Guarda tu copia."]):null,
+      el("button",{class:"btn sec",text:F.mio?"Descargar mi copia (PDF)":"Descargar PDF",onclick:async()=>{try{guardaPDF(await pdfDe([F]),"Calendario-"+D.anio+"-"+limpio(D.nombre)+".pdf");if(F.mio)rpc("cal_copia",{p_tok:S.tok,p_id:F.id}).catch(()=>{});}catch(e){toast(e.message);}}})])));return;}
   if(!F.mio)return;
   /* firmar */
   let conforme=true,coment="";
@@ -208,7 +215,7 @@ async function verFirma(id,volver){v.textContent="";v.appendChild(el("div",{clas
   const bC=el("button",{type:"button",class:"chip","aria-pressed":"true",text:"Recibido y conforme",onclick:()=>{conforme=true;bC.setAttribute("aria-pressed","true");bO.setAttribute("aria-pressed","false");obs.hidden=true;}});
   const bO=el("button",{type:"button",class:"chip","aria-pressed":"false",text:"Recibido, con observaciones",onclick:()=>{conforme=false;bO.setAttribute("aria-pressed","true");bC.setAttribute("aria-pressed","false");obs.hidden=false;}});
   v.appendChild(el("div",{class:"card"},[el("div",{class:"hd"},el("h2",{text:"Firmar"})),el("div",{class:"bd"},[
-    el("p",{class:"hint",style:"margin-top:0",text:"Revisa el calendario. Si estás de acuerdo, firma «Recibido y conforme». Si algo no está bien, elige «con observaciones» y explícalo."}),
+    el("p",{class:"hint",style:"margin-top:0",text:"Revisa el calendario. Si estás de acuerdo, firma «Recibido y conforme». Si algo no está bien, elige «con observaciones» y explícalo. Cuando firmes, ya no se puede cambiar y podrás descargarte tu copia."}),
     el("div",{class:"chips",style:"margin:0 0 10px"},[bC,bO]),obs,sb,
     el("div",{class:"row",style:"margin-top:10px"},[el("button",{class:"btn sec",text:"Borrar firma",onclick:()=>pad.limpiar()}),
       el("button",{class:"btn ok",text:"Firmar y enviar",onclick:async e=>{if(pad.vacio()){toast("Firma en el recuadro");return;}if(!conforme&&!coment.trim()){toast("Escribe qué no te parece bien");return;}
