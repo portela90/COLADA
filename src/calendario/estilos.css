@@ -97,3 +97,21 @@ button.linea{all:unset;display:flex;gap:8px;align-items:center;padding:10px 14px
 .bolsa{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mut)}.bolsa b{color:var(--ink)}.bolsa .falta b{color:var(--bad)}
 .enlace{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;font-size:13px}.enlace:focus-visible{outline:2px solid var(--ink)}
 .bolsa-tr{margin:0 0 10px;font-size:15px}
+/* calendario verificado: pasos legales, hoja de pruebas y comprobar con el código (17/12/2026) */
+.pasos .paso{display:flex;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
+.pasos .num{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--surf2);color:var(--mut);border:1px solid var(--line)}
+.pasos .hecho .num{background:var(--okbg);color:var(--ok);border-color:transparent}
+.pasos .pcuerpo{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pasos .pcuerpo>small{margin:0}
+.pasos .pdato{display:flex;flex-direction:column;gap:2px;font-size:14px}.pasos .pdato small{color:var(--mut);overflow-wrap:anywhere}
+.doc{display:inline-flex;gap:6px;align-items:center;max-width:100%;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surf);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.doc b{font-size:11px;color:var(--mut)}.doc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.aviso-legal{margin:0 0 10px;padding:10px 12px;border-radius:8px;background:var(--warnbg);color:var(--warn);font-weight:600;font-size:14px}
+.veredicto{display:flex;flex-direction:column;gap:2px;margin:0 0 12px;padding:12px 14px;border-radius:10px;font-size:15px;background:var(--surf2);color:var(--ink)}
+.veredicto b{font-size:17px}.veredicto.ok{background:var(--okbg);color:var(--ok)}.veredicto.mal{background:var(--badbg);color:var(--bad)}.veredicto.aviso{background:var(--warnbg);color:var(--warn)}
+.cod-in{flex:1 1 200px;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+.pruebas{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}.pruebas dt{color:var(--mut)}.pruebas dd{margin:0;min-width:0}
+.pruebas .huella,.codigo b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
+@media (max-width:480px){.pruebas{grid-template-columns:1fr}.pruebas dd{margin-bottom:6px}}
+.pasos .pdato .row>*{flex:0 1 auto}
+form.row:has(.cod-in){flex-wrap:wrap}form.row:has(.cod-in) .btn{flex:0 0 auto}

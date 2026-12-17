@@ -10,14 +10,15 @@ const bolsaTxt=b=>b==null?"":b>0.004?"faltan "+hTxt(b)+" h":b<-0.004?hTxt(-b)+" 
 async function pdfFirmas(ids,nombre){try{const D=await rpc("cal_firmas_datos",{p_tok:S.tok,p_ids:ids});D.sort((a,b)=>(a.datos.nombre||"").localeCompare(b.datos.nombre||""));guardaPDF(await pdfDe(D),nombre+".pdf");}catch(e){toast(e.message);}}
 
 async function vPers(y0){const cont=el("div",null,el("div",{class:"empty",text:"Cargando…"}));v.appendChild(cont);
-  let R;try{R=await rpc("cal_p_lista",{p_tok:S.tok,p_anio:A.anio})||{};}catch(e){cont.firstChild.textContent=e.message;return;}
+  let R,TR;try{[R,TR]=await Promise.all([rpc("cal_p_lista",{p_tok:S.tok,p_anio:A.anio}),rpc("cal_tramites",{p_tok:S.tok,p_anio:A.anio}).catch(e=>({error:e.message}))]);R=R||{};}catch(e){cont.firstChild.textContent=e.message;return;}
   const T=R.trabajadores||[],H={},ult={};(R.horas||[]).forEach(h=>H[h.trabajador]=h);(R.firmas||[]).forEach(f=>{if(!ult[f.trabajador])ult[f.trabajador]=f;});
-  A.P={T,H,ult,conv:R.convenio==null?null:+R.convenio};const sel=A.sel||(A.sel=new Set());
+  A.P={T,H,ult,conv:R.convenio==null?null:+R.convenio,tram:TR&&!Array.isArray(TR)?TR:{pasos:[]}};const sel=A.sel||(A.sel=new Set());
   cont.textContent="";
   /* horas de convenio del año (jornada completa): de ahí sale la bolsa de horas de cada uno */
   cont.appendChild(el("div",{class:"card"},el("div",{class:"linea",style:"flex-wrap:wrap"},[
     el("span",{style:"flex:1;min-width:200px"},A.P.conv!=null?["Convenio "+A.anio+": ",el("b",{text:hTxt(A.P.conv)+" h"})," al año (jornada completa). A cada uno le toca la parte de su jornada."]:["Pon las horas de convenio de "+A.anio+" para calcular la bolsa de horas de cada uno."]),
     el("button",{class:"btn sec peq",text:A.P.conv!=null?"Cambiar":"Poner horas de convenio",onclick:()=>formConv()})])));
+  cont.appendChild(cardPasos());
   if(!T.length){cont.appendChild(el("div",{class:"card"},el("div",{class:"empty",text:"No hay trabajadores dados de alta."})));return;}
   cont.appendChild(el("p",{class:"hint",style:"margin:0 0 8px",text:"Toca un trabajador para hacer su calendario, o marca varios para hacerles el mismo. Las horas del año salen solas, sumando las de cada día."}));
   const hecho=id=>!!(H[id]&&H[id].marcados>0);
@@ -60,9 +61,12 @@ function enviarP(ids){const P=A.P,ok=ids.filter(id=>P.H[id]&&P.H[id].marcados>0)
   const box=el("div");ok.forEach(id=>{const f=P.ult[id];box.appendChild(el("label",{class:"pcheck"},[
     el("input",{type:"checkbox",checked:true,onchange:e=>{if(e.target.checked)sel.add(id);else sel.delete(id);}}),
     el("span",{style:"flex:1",text:nom(id)}),el("small",{text:hTxt(P.H[id].horas)+" h"}),f&&f.firmado_en?el("span",{class:"pill ok",text:"ya firmó"}):null]));});
-  dlg("Enviar a firmar · "+A.anio,el("div",null,[el("p",{class:"hint",style:"margin-top:0",text:"Cada uno recibe un aviso en el móvil, ve su calendario con las horas de cada día y lo firma. Si alguien ya firmó y se lo vuelves a mandar, tendrá que firmar otra vez."}),box,
+  const sinInforme=!pasosDe("informe").length;
+  dlg("Enviar a firmar · "+A.anio,el("div",null,[
+    sinInforme?el("p",{class:"aviso-legal",text:"Todavía no has apuntado el informe del delegado de "+A.anio+". La ley pide consultarle antes de cerrar el calendario. Si puedes, espera a tenerlo."}):null,
+    el("p",{class:"hint",style:"margin-top:0",text:"Cada uno recibe un aviso en el móvil, ve su calendario con las horas de cada día y lo firma. Lo firmado ya no se puede cambiar. Si alguien ya firmó y se lo vuelves a mandar, tendrá que firmar el nuevo (el anterior se queda guardado)."}),box,
     sin.length?el("p",{class:"hint",text:"Sin calendario hecho (no se envía): "+sin.map(nom).join(", ")}):null]),
-    [{t:"Cancelar",cls:"sec"},{t:"Enviar",cls:"ok",fn:async()=>{if(!sel.size){toast("Elige al menos a uno");return false;}
+    [{t:"Cancelar",cls:"sec"},{t:sinInforme?"Enviar igualmente":"Enviar",cls:"ok",fn:async()=>{if(!sel.size){toast("Elige al menos a uno");return false;}
       const n=await rpc("cal_p_enviar",{p_tok:S.tok,p_anio:A.anio,p_trab:[...sel]});toast("Enviado a "+n+(n===1?" trabajador":" trabajadores"));A.sel=null;vJefe();}}]);}
 
 /* días de partida de una persona: su horario de cada día de la semana + los festivos, puentes y cierres de su equipo */
@@ -205,4 +209,3 @@ function rellenar(E,listo){const hs=horasSemana(E.W[0].horario),orden=[1,2,3,4,5
         if(x&&x.tipo!=="trabaja")return;if(x&&!pisar)return;
         if(n>0)E.dias[f]={tipo:"trabaja",horas:Math.round(n*100)/100,nombre:null};else if(x)delete E.dias[f];});
       E.cambiado=true;listo();}}]);}
-})();
