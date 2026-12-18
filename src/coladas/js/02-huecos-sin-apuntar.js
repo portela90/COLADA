@@ -14,7 +14,9 @@ function huecos(d0,d1){
   const gIni=gran.length?gran.map(r=>r.f).sort()[0]:null,gNaves=NAVES.filter(n=>gran.some(r=>r.nv===n));
   const naveDe=r=>{const l=lotes.find(x=>x.id===r.o);return l?l.nave:r.nv;};
   const out=[];
+  const FT=cfg.finTrabajo||{};
   for(let f=desde;f<=ayer;f=diaSig(f)){
+    if(FT[f.slice(0,7)]&&f>FT[f.slice(0,7)])continue;   /* fábrica parada hasta fin de mes */
     const w=new Date(+f.slice(0,4),+f.slice(5,7)-1,+f.slice(8,10)).getDay();
     let nr=relevosDia(f);if(!nr){if(!conDatos.has(f))continue;nr=w===5?2:3;}
     const falta=[],f0=primerEvMaq();

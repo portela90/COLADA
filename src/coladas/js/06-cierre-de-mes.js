@@ -64,7 +64,8 @@ function informeMes(m){
 }
 /* cómo se llama el inicial según el caso */
 const labIni=(I,largo)=>I.completo?"Stock "+dmy(I.d1):I.arranque?"Inventario "+dmy(I.arranque):"Stock inicial";
-const periodo=I=>I.completo?"Del "+dmyA(I.d1)+" al "+dmyA(I.dn)+". El stock a "+dmy(I.d1)+" sale del inventario del "+dmyA(I.arranque)+" quitando las entradas y sumando el consumo del "+dmy(I.d1)+" al "+dmy(diaAntes(I.arranque))+".":
+const periodo=I=>periodo0(I)+(typeof finTrabajo==="function"&&finTrabajo(I.m)?" Último día de trabajo: "+dmyA(finTrabajo(I.m))+" (del "+dmy(diaSig(finTrabajo(I.m)))+" al "+dmy(I.dn)+" la fábrica no trabaja).":"");
+const periodo0=I=>I.completo?"Del "+dmyA(I.d1)+" al "+dmyA(I.dn)+". El stock a "+dmy(I.d1)+" sale del inventario del "+dmyA(I.arranque)+" quitando las entradas y sumando el consumo del "+dmy(I.d1)+" al "+dmy(diaAntes(I.arranque))+".":
   I.arranque?"Del "+dmyA(I.arranque)+" (inventario físico de arranque de la app) al "+dmyA(I.dn):"Del "+dmyA(I.d1)+" al "+dmyA(I.dn);
 const f2=n=>(Math.round((n||0)*10)/10).toLocaleString("es-ES",{minimumFractionDigits:0,maximumFractionDigits:1});
 const dmyA=f=>f?f.split("-").reverse().join("/"):"";
@@ -405,7 +406,7 @@ function vCierre(){
     el("div",{class:"bd",style:"display:flex;flex-direction:column;gap:12px"},[
       el("label",{text:"Mes"},[sel]),
       (cfg.cierres||{})[cierreMes]&&cfg.cierres[cierreMes].enviado?el("p",{class:"hint",text:"Enviado por correo el "+dmyA((cfg.cierres[cierreMes].enviado||"").slice(0,10))+(cfg.cierres[cierreMes].a?" a "+cfg.cierres[cierreMes].a:"")+"."}):null,
-      el("p",{class:"hint",text:(I.completo?periodo(I)+" ":I.arranque?"La app arrancó el "+dmyA(I.arranque)+" con inventario físico: ese es el inicial. ":"")+"Entradas "+fmt(tE)+" kg · Consumo "+fmt(tC)+" kg · Stock final "+fmt(tF)+" kg."+(cierreMes===act?" El mes aún no ha terminado: el final es el de hoy.":"")}),
+      el("p",{class:"hint",text:(I.completo?periodo(I)+" ":I.arranque?"La app arrancó el "+dmyA(I.arranque)+" con inventario físico: ese es el inicial. ":"")+"Entradas "+fmt(tE)+" kg · Consumo "+fmt(tC)+" kg · Stock final "+fmt(tF)+" kg."+(typeof finTrabajo==="function"&&finTrabajo(cierreMes)?(I.completo?"":" Último día de trabajo: "+dmyA(finTrabajo(cierreMes))+" (del "+dmy(diaSig(finTrabajo(cierreMes)))+" al "+dmy(I.dn)+" la fábrica no trabaja)."):cierreMes===act?" El mes aún no ha terminado: el final es el de hoy.":"")}),
       typeof bloqueCandado==="function"?bloqueCandado(I):null,typeof bloqueAntesCierre==="function"?bloqueAntesCierre(I):null,tabla,bloqueNoRegistrado(I),typeof bloqueArrastre==="function"?bloqueArrastre(I):null,typeof bloqueFabrica==="function"?bloqueFabrica(I):null,tablaPrev,valor,cobre,
       incluirChips("cierre",opsCierre(I),null,"Qué incluir al copiar, descargar o enviar (se recuerda):").node,
       el("div",{class:"seg"},[

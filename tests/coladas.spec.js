@@ -1148,6 +1148,34 @@ test('Cierre de mes: consumo como lo calcula la fábrica, partiendo del final de
   expect(err).toEqual([]);
 });
 
+test('Cierre: si la fábrica para antes de fin de mes (vacaciones), se pone el último día de trabajo y se cierra el mes sin esperar', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Informes').click()); await page.waitForTimeout(500);
+  await page.locator('.stk-t', { hasText: 'Cierre de mes' }).first().click(); await page.waitForTimeout(500);
+  const sel = page.locator('label', { hasText: 'Mes' }).locator('select').first();
+  await sel.selectOption('2026-10'); await page.waitForTimeout(400);
+  // octubre aún no ha terminado (hoy es 31/10): no se puede cerrar, pero se puede decir que la fábrica para antes
+  await expect(page.locator('#c-candado')).toHaveCount(0);
+  await expect(page.locator('.banner', { hasText: 'aún no ha terminado' })).toBeVisible();
+  await page.locator('#c-fintrabajo').click();
+  await page.locator('.dlg input[type="date"]').fill('2026-10-29');
+  await page.locator('.dlg button', { hasText: 'Guardar' }).click(); await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__D.cfg.app.finTrabajo)).toEqual({ '2026-10': '2026-10-29' });
+  // ya se puede cerrar: el recuento de cierre es después del último relevo y el informe lo explica
+  await expect(page.locator('#chk-rc')).toContainText('después del último relevo del 29/10');
+  await expect(page.locator('.hint', { hasText: 'Último día de trabajo: 29/10/2026' }).first()).toBeVisible();
+  await page.locator('#c-candado').click();
+  await expect(page.locator('.dlg')).toContainText('no se podrá apuntar nada en la app');
+  await page.locator('.dlg button', { hasText: /^(Cerrar el mes|Cerrar igualmente)$/ }).last().click(); await page.waitForTimeout(500);
+  if (await page.locator('.dlg button', { hasText: 'Cerrar el mes' }).count()) { await page.locator('.dlg button', { hasText: 'Cerrar el mes' }).last().click(); await page.waitForTimeout(500); }
+  const C = await page.evaluate(() => window.__D.cfg.app.candado['2026-10']);
+  expect(C).toMatchObject({ hasta: '2026-10-29' });
+  await expect(page.locator('.banner', { hasText: 'Octubre 2026 cerrado' })).toContainText('último día de trabajo: 29/10');
+  expect(await desbordes(page)).toEqual([]);
+  expect(err).toEqual([]);
+});
+
 test('Cierre: con el mes cerrado (candado) no se puede apuntar nada de ese mes; se reabre; repaso de la semana', async ({ page }) => {
   const err = await vigila(page);
   await page.addInitScript(() => { let v; Object.defineProperty(window, '__D', { configurable: true, get() { return v; }, set(x) {

@@ -195,7 +195,7 @@ async function delMov(id,f){chkCandado([f]);await itemsDel("mov",mesDe(f),id);}
    navegador (devuelven "cancelar" sin mostrarse), por eso no se podía borrar. */
 function dialogo(o){return new Promise(res=>{
   const prev=document.activeElement;
-  const inp=o.input?el("input",{type:"text",inputmode:o.teclado||"numeric",value:o.valor||"",class:"num",autocomplete:"off"}):null;
+  const inp=o.input?el("input",{type:o.tipo||"text",inputmode:o.teclado||"numeric",value:o.valor||"",class:"num",autocomplete:"off",min:o.min||null,max:o.max||null}):null;
   let hecho=false;const fin=v=>{if(hecho)return;hecho=true;ov.remove();document.removeEventListener("keydown",tec);try{prev&&prev.focus&&prev.focus();}catch(e){}res(v);};
   const bOk=el("button",{type:"button",class:"btn"+(o.peligro?" peligro":""),text:o.ok||"Aceptar",onclick:()=>fin(inp?inp.value:true)});
   const bNo=el("button",{type:"button",class:"btn sec",text:o.cancel||"Cancelar",onclick:()=>fin(null)});

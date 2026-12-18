@@ -6,7 +6,11 @@
    Se guarda en cfg.fab[mes][nave|aleación] = {ini,ent,con,fin} (kg). */
 const AJ_GRANDE=1400; /* kg: unos 2 fardos */
 /* recuento de cierre: del antepenúltimo día del mes al 3 del mes siguiente */
-function ventanaCierre(I){const d=new Date(+I.dn.slice(0,4),+I.dn.slice(5,7)-1,+I.dn.slice(8,10));const a=new Date(d),b=new Date(d);a.setDate(a.getDate()-2);b.setDate(b.getDate()+3);return[ymd(a),ymd(b)];}
+/* fábrica parada antes de fin de mes (p. ej. vacaciones de Navidad): cfg.finTrabajo[mes] = último día con consumo.
+   El recuento de cierre se hace después de ese día y el mes se puede cerrar antes de que acabe (18/12/2026). */
+function finTrabajo(m){const u=(cfg.finTrabajo||{})[m];return u&&u.slice(0,7)===m&&u<finDeMes(m)?u:null;}
+function ventanaCierre(I){const u=finTrabajo(I.m),dd=u||I.dn,d=new Date(+dd.slice(0,4),+dd.slice(5,7)-1,+dd.slice(8,10));const a=new Date(d),b=new Date(d);
+  if(u){a.setDate(a.getDate()+1);b.setDate(b.getDate()+4);}else{a.setDate(a.getDate()-2);b.setDate(b.getDate()+3);}return[ymd(a),ymd(b)];}
 function recuentoCierre(I){const [a,b]=ventanaCierre(I),Sf=conCorte(I.dn,saldos),out=[];
   NAVES.forEach(n=>["nave","externo"].forEach(dn=>{
     const ls=lotes.filter(l=>l.nave===n&&dondeEn(l,I.dn)===dn&&Sf[l.id]&&Sf[l.id].fa>0);if(!ls.length)return;
@@ -15,9 +19,9 @@ function recuentoCierre(I){const [a,b]=ventanaCierre(I),Sf=conCorte(I.dn,saldos)
     const aj=todosMovs().filter(r=>r.t==="A"&&!r.h&&r.f>=a&&r.f<=b&&(ids.has(r.o)||ids.has(r.d)));
     out.push({nave:n,donde:dn,n:ls.length,hecho:marca?marca.f:(aj.length?aj.map(r=>r.f).sort().pop():null),parcial:marca&&marca.n<marca.de?marca.n+" de "+marca.de:null});}));
   return out;}
-function checksCierre(I){const out=[],h=hoy(),acabado=I.dn<h;
+function checksCierre(I){const out=[],h=hoy(),fT=finTrabajo(I.m),acabado=(fT||I.dn)<h;
   /* 1 · relevos sin consumo */
-  let H=[];try{H=huecos(I.d1,I.dn);}catch(e){}
+  let H=[];try{H=huecos(I.d1,fT||I.dn);}catch(e){}
   const nH=H.reduce((a,d)=>a+d.falta.length,0);
   out.push({id:"huecos",ok:!nH,t:nH?nH+(nH===1?" relevo sin consumo apuntado":" relevos sin consumo apuntado"):"Todos los relevos tienen consumo apuntado",
     det:nH?"Si se trabajó, falta consumo y el stock sale de más. Si estuvo parado, márcalo como «no hubo consumo».":null,
@@ -45,8 +49,8 @@ function checksCierre(I){const out=[],h=hoy(),acabado=I.dn<h;
      chips:BD.map(x=>({t:(x.l.nombre||"?")+" · "+dmy(x.r.f)+" · albarán "+fmt(x.r.kg)+" / báscula "+fmt(x.r.kb)+" ("+(x.d>0?"+":"−")+fmt(Math.abs(x.d))+")",fn:()=>{try{editarApunte(x.r);}catch(e){}}}))});}
   /* 4 · recuento de cierre */
   const RC=recuentoCierre(I),falta=RC.filter(x=>!x.hecho),[va,vb]=ventanaCierre(I);
-  out.push({id:"rc",ok:!falta.length,pend:!acabado&&h<va,t:falta.length?(!acabado&&h<va?"Recuento de cierre: hazlo el "+dmy(I.dn)+" (o hasta el "+dmy(vb)+")":"Falta el recuento de cierre en "+falta.map(x=>x.nave+(x.donde==="externo"?" externo":" nave")).join(", ")):"Recuento de cierre hecho en todo",
-    det:"Contar todas las coladas el último día del mes (nave y almacén externo). Ese número es el final de este mes y el inicio del siguiente, para la app y para la fábrica.",
+  out.push({id:"rc",ok:!falta.length,pend:!acabado&&h<va,t:falta.length?(!acabado&&h<va?"Recuento de cierre: hazlo el "+dmy(fT?va:I.dn)+(fT?" (después del último relevo del "+dmy(fT)+")":" (o hasta el "+dmy(vb)+")"):"Falta el recuento de cierre en "+falta.map(x=>x.nave+(x.donde==="externo"?" externo":" nave")).join(", ")):"Recuento de cierre hecho en todo",
+    det:fT?"La fábrica no trabaja desde el "+dmy(diaSig(fT))+": cuenta todas las coladas (nave y almacén externo) después del último relevo del "+dmy(fT)+", entre el "+dmy(va)+" y el "+dmy(vb)+". Ese número es el final de este mes y el inicio del siguiente.":"Contar todas las coladas el último día del mes (nave y almacén externo). Ese número es el final de este mes y el inicio del siguiente, para la app y para la fábrica.",
     chips:(falta.length&&h>=va?[{t:"▶ Empezar el recuento de cierre guiado",fn:()=>recuentoGuiado(I)}]:[]).concat(RC.map(x=>({t:x.nave+" · "+(x.donde==="externo"?"externo":"nave")+(x.hecho?" ✓ "+dmy(x.hecho)+(x.parcial?" ("+x.parcial+")":""):" · contar"),ok:!!x.hecho,fn:()=>abrirRecuento(x.nave,x.donde)})))});
   return out;}
 function bloqueAntesCierre(I){const C=checksCierre(I),mal=C.filter(c=>!c.ok&&!c.pend).length;
@@ -144,18 +148,31 @@ function recuentoGuiado(I){const P=pasosCierre(I),pend=P.filter(x=>!x.hecho);
   const x=pend[0];abrirRecuento(x.nave,x.donde,{paso:(P.length-pend.length+1)+" de "+P.length,sig});}
 
 /* ---------- candado del mes ---------- */
-function bloqueCandado(I){const act=mesDe(hoy()),C=(cfg.candado||{})[I.m];
-  if(I.m>=act&&!C)return null;
+/* último día de trabajo del mes: se pone o se quita */
+async function ponerFinTrabajo(I){const u=finTrabajo(I.m);
+  const v=await dialogo({titulo:"La fábrica para antes de fin de mes",texto:"¿Cuál es el último día que hay consumo en "+nomMes(I.m)+"? Desde el día siguiente hasta fin de mes la app no pedirá consumos, el recuento de cierre se hace después de ese día y podrás cerrar el mes sin esperar a que acabe.",
+    input:true,tipo:"date",valor:u||hoy(),min:I.d1,max:diaAntes(I.dn),ok:"Guardar",extra:u?{text:"Quitar",valor:"__quitar"}:null});
+  if(v==null)return;
+  const c=Object.assign({},cfg.finTrabajo);
+  if(v==="__quitar")delete c[I.m];else{if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||v<I.d1||v>=I.dn){toast("Elige un día de "+nomMes(I.m)+" antes del último");return;}c[I.m]=v;}
+  cfg.finTrabajo=c;try{await saveCfg();toast(v==="__quitar"?"Quitado":"Último día de trabajo: "+dmy(v));render();}catch(e){toast("No se pudo guardar");}}
+function bloqueCandado(I){const act=mesDe(hoy()),C=(cfg.candado||{})[I.m],fT=finTrabajo(I.m);
+  if(I.m>act&&!C)return null;
+  if(I.m===act&&!C&&!(fT&&hoy()>fT))
+    return el("div",{class:"banner",style:"margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[
+      el("span",{style:"flex:1;min-width:200px"},fT?[el("b",{text:"Último día de trabajo: "+diaSem(fT)+" "+dmy(fT)+". "}),document.createTextNode("Podrás cerrar "+nomMes(I.m)+" desde el "+dmy(diaSig(fT))+", después del recuento de cierre.")]
+        :[el("b",{text:Mayus(nomMes(I.m))+" aún no ha terminado. "}),document.createTextNode("Si la fábrica deja de trabajar antes de fin de mes (vacaciones), dilo y podrás cerrarlo antes.")]),
+      el("button",{type:"button",class:"btn sec peq",id:"c-fintrabajo",text:fT?"Cambiar":"La fábrica para antes…",onclick:()=>ponerFinTrabajo(I)})]);
   const RC=pasosCierre(I),falta=RC.filter(x=>!x.hecho);
-  const cerrar=async()=>{let ok=true;
-    if(falta.length)ok=await confirmar("Falta el recuento de cierre en "+falta.map(x=>x.nave+(x.donde==="externo"?" externo":" nave")).join(", ")+". Sin él, el final de "+nomMes(I.m)+" puede no coincidir con el de la fábrica.\n\n¿Cerrar igualmente?",{titulo:"Cerrar "+nomMes(I.m),ok:"Cerrar igualmente"});
-    else ok=await confirmar("Cuando "+nomMes(I.m)+" esté cerrado no se podrá apuntar, cambiar ni borrar nada con fecha de ese mes. Las correcciones se apuntan con fecha de hoy. Se puede reabrir si hace falta.",{titulo:"Cerrar "+nomMes(I.m),ok:"Cerrar el mes"});
-    if(!ok)return;cfg.candado=Object.assign({},cfg.candado,{[I.m]:{ts:new Date().toISOString(),por:(window.yoNombre&&window.yoNombre())||""}});
+  const cerrar=async()=>{let ok=true;const av=I.m===act?"Como el mes aún no ha acabado, hasta el 1 de "+nomMes(ymd(new Date(+I.m.slice(0,4),+I.m.slice(5,7),1)).slice(0,7))+" no se podrá apuntar nada en la app.":"";
+    if(falta.length)ok=await confirmar("Falta el recuento de cierre en "+falta.map(x=>x.nave+(x.donde==="externo"?" externo":" nave")).join(", ")+". Sin él, el final de "+nomMes(I.m)+" puede no coincidir con el de la fábrica."+(av?"\n\n"+av:"")+"\n\n¿Cerrar igualmente?",{titulo:"Cerrar "+nomMes(I.m),ok:"Cerrar igualmente"});
+    else ok=await confirmar("Cuando "+nomMes(I.m)+" esté cerrado no se podrá apuntar, cambiar ni borrar nada con fecha de ese mes. "+(av||"Las correcciones se apuntan con fecha de hoy.")+" Se puede reabrir si hace falta.",{titulo:"Cerrar "+nomMes(I.m),ok:"Cerrar el mes"});
+    if(!ok)return;cfg.candado=Object.assign({},cfg.candado,{[I.m]:Object.assign({ts:new Date().toISOString(),por:(window.yoNombre&&window.yoNombre())||""},fT?{hasta:fT}:{})});
     try{await saveCfg();toast(Mayus(nomMes(I.m))+" cerrado");render();}catch(e){toast("No se pudo guardar");}};
   const abrir=async()=>{if(!(await confirmar("Al reabrir "+nomMes(I.m)+" se podrán cambiar sus apuntes, y el cierre que pasaste a la fábrica puede dejar de coincidir. Hazlo solo para corregir un error, y vuelve a cerrarlo después.",{titulo:"Reabrir "+nomMes(I.m),ok:"Reabrir"})))return;
     const c=Object.assign({},cfg.candado);delete c[I.m];cfg.candado=c;try{await saveCfg();toast(Mayus(nomMes(I.m))+" reabierto");render();}catch(e){toast("No se pudo guardar");}};
   return el("div",{class:"banner"+(C?" ok":""),style:"margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[
-    el("span",{style:"flex:1;min-width:200px"},C?[el("b",{text:"🔒 "+Mayus(nomMes(I.m))+" cerrado"}),document.createTextNode(" el "+dmyA(C.ts.slice(0,10))+(C.por?" por "+C.por:"")+". No se puede apuntar ni cambiar nada con fecha de este mes.")]
+    el("span",{style:"flex:1;min-width:200px"},C?[el("b",{text:"🔒 "+Mayus(nomMes(I.m))+" cerrado"}),document.createTextNode(" el "+dmyA(C.ts.slice(0,10))+(C.por?" por "+C.por:"")+(C.hasta?" (último día de trabajo: "+dmy(C.hasta)+")":"")+". No se puede apuntar ni cambiar nada con fecha de este mes.")]
       :[el("b",{text:"Mes sin cerrar. "}),document.createTextNode(falta.length?"Antes de cerrarlo, haz el recuento de cierre ("+falta.length+" de "+RC.length+" sitios sin contar).":"El recuento de cierre está hecho: ya lo puedes cerrar.")]),
     C?el("button",{type:"button",class:"btn sec peq",text:"Reabrir",onclick:abrir}):el("button",{type:"button",class:"btn peq",id:"c-candado",text:"Cerrar el mes",onclick:cerrar})]);}
 

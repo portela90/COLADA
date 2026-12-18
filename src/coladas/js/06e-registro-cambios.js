@@ -3,7 +3,7 @@
    para siempre: apuntes de consumo, entradas, ajustes y traslados (mov), coladas (lotes) y ajustes de la app (cfg).
    Aquí se leen y se cuentan en palabras. Los cambios hechos directamente en la base de datos salen como tales. */
 const REG={L:null,cargando:false,err:null,usu:{},filtro:"cambios",mes:""};
-const REG_CFG={precios:"Precios",pedidos:"Nº de pedido",candado:"Candado de mes",fab:"Cifras de la fábrica",plan:"Plan y calendario de camiones",
+const REG_CFG={finTrabajo:"Último día de trabajo del mes",precios:"Precios",pedidos:"Nº de pedido",candado:"Candado de mes",fab:"Cifras de la fábrica",plan:"Plan y calendario de camiones",
   proveedores:"Proveedores",provNave:"Nave de descarga de cada proveedor",minimos:"Mínimos",recuentos:"Recuentos hechos",cierres:"Cierres enviados",
   horneros:"Horneros",envioParte:"Envío del parte",maquinas:"Máquinas"};
 async function cargarCambios(f){const sb=window.sbColada;if(!sb){REG.err="Solo se puede ver en la app conectada.";REG.L=[];return;}

@@ -16,7 +16,7 @@ function vMesAud(m){const I=informeMes(m),Sf=conCorte(I.dn,saldos),lote=id=>lote
   const C=(typeof cfg!=="undefined"&&cfg.candado||{})[m];
   /* 1 · resumen */
   const res=sec("Resumen de "+nomMes(m),I.todoOk?"✓ cuadra":"hay descuadres",[
-    el("p",{class:"hint",style:"margin:0",text:"Del "+dmyA(I.d1)+" al "+dmyA(I.dn)+". "+(C?"🔒 Mes cerrado el "+dmyA(C.ts.slice(0,10))+(C.por?" por "+C.por:"")+": estos datos ya no se pueden cambiar.":"Mes sin cerrar: los datos todavía se pueden corregir.")}),
+    el("p",{class:"hint",style:"margin:0",text:"Del "+dmyA(I.d1)+" al "+dmyA(I.dn)+". "+(C&&C.hasta?"Último día de trabajo: "+dmyA(C.hasta)+". ":"")+(C?"🔒 Mes cerrado el "+dmyA(C.ts.slice(0,10))+(C.por?" por "+C.por:"")+": estos datos ya no se pueden cambiar.":"Mes sin cerrar: los datos todavía se pueden corregir.")}),
     tabla(["Nave y aleación","Inicio","+ Entradas","− Consumo","± Correcciones","= Final","Cuadre"],
       I.filas.map(x=>({c:[nomL(x),fmt(Math.round(x.ini.kg))+" kg",fmt(Math.round(x.ent.kg))+" kg",fmt(Math.round((x.conTot||x.con).kg))+" kg",(x.aju.kg>0?"+":x.aju.kg<0?"−":"")+fmt(Math.abs(Math.round(x.aju.kg)))+" kg",fmt(Math.round(x.fin.kg))+" kg",
         el("span",{class:"pill "+(x.cua.ok?"ok":"bad"),text:x.cua.ok?"✓":fmt(Math.round(x.cua.kg))+" kg"})]})),[1,2,3,4,5]),
