@@ -106,7 +106,7 @@ function vRecuentoDiario(){
       const faltan=C.filter(o=>o.vacio).length;if(faltan)msg.push(["i","Falta contar "+faltan+" colada"+(faltan===1?"":"s")+". Si no ha cambiado, pulsa su número «Por FIFO»."]);
       C.forEach(o=>{if(o.gas<0){msg.push(["b",o.l.nombre+": has contado "+o.c+" y en la app quedaban "+o.s+". Si es así se apunta un ajuste de +"+(-o.gas)+" f; si ha subido algo del externo, apunta antes el traslado."]);avisos++;}});
       if(!faltan&&!C.some(o=>o.err)&&!rel.some(o=>o.err)){
-        if(tCnt!==tRel){avisos++;const yaT=rel.reduce((a,o)=>a+(o.p&&!o.err?Math.min(o.yaFa,o.p.fa):0),0);msg.push(["w","Las hojas dicen "+tRel+" fardos"+(yaT?" nuevos ("+(tRel+yaT)+" en total menos "+yaT+" que ya se apuntaron en el recuento anterior)":"")+" y el recuento dice que se han gastado "+tCnt+(tCnt>tRel?": en las hojas falta"+(tCnt-tRel===1?" 1 fardo":"n "+(tCnt-tRel)+" fardos"):": en las hojas sobra"+(tRel-tCnt===1?" 1 fardo":"n "+(tRel-tCnt)+" fardos"))+(d.M[k]==="pend"&&tCnt>tRel?". Se guarda lo contado y la diferencia queda como fardo pendiente de etiqueta, sin ajuste.":". Se guarda lo contado y la diferencia queda como ajuste.")]);}
+        if(tCnt!==tRel){avisos++;const yaT=rel.reduce((a,o)=>a+(o.p&&!o.err?Math.min(o.yaFa,o.p.fa):0),0);msg.push(["w","Las hojas dicen "+tRel+" fardos"+(yaT?" nuevos ("+(tRel+yaT)+" en total menos "+yaT+" que ya se apuntaron en el recuento anterior)":"")+" y el recuento dice que se han gastado "+tCnt+(tCnt>tRel?": en las hojas falta"+(tCnt-tRel===1?" 1 fardo":"n "+(tCnt-tRel)+" fardos"):": en las hojas sobra"+(tRel-tCnt===1?" 1 fardo":"n "+(tRel-tCnt)+" fardos"))+(tRel>tCnt?". Revisa la hoja de cada relevo. Si guardas así, se apunta solo lo que ha bajado en el recuento ("+tCnt+" f), en las coladas que han bajado; los "+(tRel-tCnt)+" de más no se apuntan en ninguna colada.":d.M[k]==="pend"?". Se guarda lo contado y la diferencia queda como fardo pendiente de etiqueta, sin ajuste.":". Se guarda lo contado y la diferencia queda como ajuste.")]);}
         else if(tRel)msg.push(["ok","Cuadra: "+tRel+" fardo"+(tRel===1?"":"s")+" en las hojas y en el recuento."]);
         {const ce=rel.reduce((a,o)=>a+(o.cierra||[]).reduce((b,r)=>b+(r.fa||0),0),0);if(ce)msg.push(["ok","Etiqueta pegada: "+(ce===1?"el fardo pendiente se cierra":ce+" fardos pendientes se cierran")+" (ya contaba"+(ce===1?"":"n")+" como consumo, no se suma otra vez)."]);}
         const usadas=C.filter(o=>o.gas>0);const fuera=usadas.length>1||(usadas.some(o=>o.gas>(exp[o.l.id]||0))&&C.some(o=>(exp[o.l.id]||0)>0&&(o.gas||0)<exp[o.l.id]));
@@ -115,12 +115,13 @@ function vRecuentoDiario(){
       out[k]={n,m,lista,media,rel,tRel,C,tCnt,msg};});
     return{out,err,avisos,algo};};
   /* reparto: los fardos nuevos de cada relevo, por orden, a las coladas que han bajado (más antigua primero);
-     si las hojas dicen más, lo que sobra va por FIFO; luego cada colada se deja en lo contado con un ajuste */
+     cada colada como mucho lo que ha bajado en el recuento. Si las hojas dicen más, eso no se apunta (se avisa);
+     si dicen menos, la colada se deja en lo contado con un ajuste */
   /* motivo de los ajustes de una línea: si sobra en una colada y falta en otra, se apuntó en otra colada; si no, las hojas apuntaron mal el consumo */
   /* los pendientes de etiqueta que ya salen en la hoja (el total de la hoja pasa de lo apuntado sin ellos) */
   function cubrePend(L,q){const out=[];for(const r of L){if(q<=0)break;if((r.fa||0)<=q){out.push(r);q-=r.fa||0;}}return out;}
   const motAuto=A=>A.some(r=>r.o)&&A.some(r=>r.d)?"colada":"con";
-  const plan=C=>{const recs=[],aj=[];
+  const plan=C=>{const recs=[],aj=[],sob={};
     Object.values(C.out).forEach(o=>{const cap={};o.C.forEach(x=>{cap[x.l.id]=Math.max(0,x.gas||0);});const asig={};
       const orden=o.C.map(x=>x.l.id);
       o.rel.forEach(rr=>{let rem=rr.nuevo,kk=rr.kNuevo.slice();if(!rem)return;const tomar=(id,q,lst,kgT,tot)=>{const pk=(lst||kk).splice(0,q);
@@ -132,8 +133,9 @@ function vRecuentoDiario(){
           recs.push(r);asig[id]=(asig[id]||0)+q;cap[id]=Math.max(0,(cap[id]||0)-q);rem-=q;};
         if(rr.por){rr.por.forEach(x=>{if(x.nuevo>0)tomar(x.id,x.nuevo,x.kNuevo.slice(),x.kgT||null,x.nuevo);});return;}
         for(const id of orden){if(rem<=0)break;const q=Math.min(rem,cap[id]);if(q>0)tomar(id,q);}
-        for(const id of orden){if(rem<=0)break;const libre=(S[id].fa-(asig[id]||0));const q=Math.min(rem,Math.max(0,libre));if(q>0)tomar(id,q);}
-        if(rem>0&&orden.length)tomar(orden[orden.length-1],rem);});
+        /* lo que las hojas dicen de más (no ha bajado en ninguna colada) no se apunta en ninguna: ni por FIFO
+           en la más antigua ni con un ajuste (17/12/2026: se apuntaban fardos en una colada que estaba entera) */
+        if(rem>0)sob[key(o.n,o.m)]=(sob[key(o.n,o.m)]||0)+rem;});
       o.C.forEach(x=>{const queda=x.s-(asig[x.l.id]||0),df=queda-x.c;if(!df)return;const rx=S[x.l.id].rx||S[x.l.id].ratio||0;
         const r={i:uid("m"),t:"A",f:relevoAhora().f,u:relevoAhora().u,fa:Math.abs(df),kg:Math.round(Math.abs(df)*rx),n:"Recuento diario: "+(df>0?"faltan ":"sobran ")+Math.abs(df)+" f frente a las hojas",rel:R.map(z=>z.f+"|"+z.u)};
         if(df>0)r.o=x.l.id;else r.d=x.l.id;aj.push(r);});
@@ -141,7 +143,7 @@ function vRecuentoDiario(){
         if(mk==="pend"&&mia.some(r=>r.o)){const j=d.PR[key(o.n,o.m)],rr=R[j!=null&&R[j]?j:R.length-1]||relevoAhora();
           mia.forEach(r=>{if(r.o){recs.push({i:r.i,t:"C",f:rr.f,u:rr.u,o:r.o,fa:r.fa,kg:r.kg,pe:1,n:"Recuento diario"+PE_N});aj.splice(aj.indexOf(r),1);}else r.mot="con";});}
         else mia.forEach(r=>{r.mot=mk==="pend"?"con":mk;});}});
-    return{recs,aj};};
+    return{recs,aj,sob};};
   const relLbl=(r,j)=>NOMDIA[fDate(r.f).getDay()]+" "+dmy(r.f)+" "+r.u.toLowerCase();
   const relSub=(r,j)=>r.f===relevoAhora().f&&r.u===relevoAhora().u?"hasta ahora":j===0&&rdDe(nave)&&rdDe(nave).f===r.f&&rdDe(nave).u===r.u?"entera, de la hoja":"";
   const resumen=[];
@@ -225,7 +227,8 @@ function vRecuentoDiario(){
   goBtn.onclick=async e=>{const b=e.currentTarget,C=calc();if(C.err)return;const P=plan(C);
     const res=[];Object.values(C.out).forEach(o=>{const c=P.recs.filter(r=>{const l=lotes.find(y=>y.id===r.o);return l&&l.nave===o.n&&l.material===o.m;}),a=P.aj.filter(r=>{const l=lotes.find(y=>y.id===(r.o||r.d));return l&&l.nave===o.n&&l.material===o.m;});
       const cp=c.filter(r=>r.pe).reduce((s,r)=>s+r.fa,0),ce=o.rel.flatMap(x=>x.cierra||[]).filter(r=>(lotes.find(y=>y.id===r.o)||{}).material===o.m).reduce((s,r)=>s+(r.fa||0),0);
-      res.push(o.n+" · "+MAT[o.m].nom+": "+(c.length?c.reduce((s,r)=>s+r.fa,0)+" f de consumo"+(cp?" ("+cp+" pendiente"+(cp===1?"":"s")+" de etiqueta)":""):"sin consumo nuevo")+(ce?" · "+ce+" f de etiqueta pegada (ya contaban)":"")+(a.length?" · ajustes: "+a.map(r=>(r.o?"−":"+")+r.fa+" f "+nomLote(r.o||r.d)).join(", "):""));});
+      const sb=(P.sob||{})[key(o.n,o.m)]||0;
+      res.push(o.n+" · "+MAT[o.m].nom+": "+(c.length?c.reduce((s,r)=>s+r.fa,0)+" f de consumo"+(cp?" ("+cp+" pendiente"+(cp===1?"":"s")+" de etiqueta)":""):"sin consumo nuevo")+(ce?" · "+ce+" f de etiqueta pegada (ya contaban)":"")+(a.length?" · ajustes: "+a.map(r=>(r.o?"−":"+")+r.fa+" f "+nomLote(r.o||r.d)).join(", "):"")+(sb?" · las hojas dicen "+sb+" f de más: no se apuntan":""));});
     const txt=res.join("\n")+(C.avisos?"\n\nHay descuadre con las hojas. Se guarda lo que has contado como lo correcto.":"");
     if(!(await confirmar(txt,{titulo:"Guardar recuento de "+nave,ok:C.avisos?"Lo contado es lo correcto":"Guardar"})))return;
     b.disabled=true;

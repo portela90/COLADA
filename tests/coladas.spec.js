@@ -616,6 +616,38 @@ test('Recuento diario: fardos de las hojas (o kilos) + lo contado, se apunta, cu
   expect(err).toEqual([]);
 });
 
+test('Recuento diario: si las hojas dicen más de lo que ha bajado, solo se apunta lo que ha bajado y nunca en una colada entera', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(900);
+  await page.evaluate(async () => { await db.doc('lotes/l2').update({ donde: 'nave' }); }); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Consumo').click()); await page.waitForTimeout(300);
+  await page.locator('.stk-t', { hasText: 'Recuento diario' }).first().click(); await page.waitForTimeout(400);
+  const card = page.locator('.card', { hasText: 'Nave 1 · AlSi9' }).first();
+  const k = 'Nave 1|L-2630';
+  const n = await card.locator('.rd-rels input').count();
+  for (let j = 0; j < n; j++) { const ph = Number(await page.locator(`[id="rdr-${k}-${j}"]`).getAttribute('placeholder')) || 0; await page.locator(`[id="rdr-${k}-${j}"]`).fill(String(ph + (j === 0 ? 3 : 0))); }
+  // se cuentan todas las coladas como están en la app, menos la última, que baja 1 (las hojas dicen 3)
+  const filas = card.locator('.rd-cb .rd-col:not(.hdr)');
+  const nf = await filas.count(); const ids = [];
+  for (let i = 0; i < nf; i++) {
+    const inp = filas.nth(i).locator('input'); const id = (await inp.getAttribute('id')).slice(4); ids.push(id);
+    const app = Number((await filas.nth(i).locator('small').textContent()).match(/en la app (\d+)/)[1]);
+    await inp.fill(String(i === nf - 1 ? app - 1 : app));
+  }
+  expect(nf).toBeGreaterThan(1);
+  await expect(card).toContainText('en las hojas sobran 2 fardos');
+  await expect(card).toContainText('se apunta solo lo que ha bajado en el recuento (1 f)');
+  await page.locator('#rd-go').click(); await page.waitForTimeout(300);
+  await expect(page.locator('.dlg')).toContainText('las hojas dicen 2 f de más: no se apuntan');
+  await page.locator('.dlg button', { hasText: 'Lo contado es lo correcto' }).click(); await page.waitForTimeout(700);
+  const ms = await page.evaluate(() => Object.values(window.__D.mov).flatMap(x => x.items).filter(r => /Recuento diario/.test(r.n || '')));
+  const C = ms.filter(r => r.t === 'C'), A = ms.filter(r => r.t === 'A');
+  expect(C.reduce((s, r) => s + r.fa, 0)).toBe(1);
+  expect(C.every(r => r.o === ids[nf - 1])).toBe(true);   // solo en la colada que ha bajado, aunque haya más antiguas
+  expect(A).toHaveLength(0);                               // sin ajustes en coladas enteras
+  expect(err).toEqual([]);
+});
+
 test('Recuento diario: fardo sin etiqueta en la hoja queda pendiente (sin ajuste) y se cierra al pegarla', async ({ page }) => {
   const err = await vigila(page);
   await page.clock.setFixedTime(new Date('2026-11-04T16:00:00+01:00'));
