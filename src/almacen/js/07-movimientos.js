@@ -319,7 +319,9 @@ function vPist(v){const d=draft.p;
   const abrirF=()=>{draft.pAb=true;render(true);setTimeout(()=>{const x=$("pFormCard");if(x)x.scrollIntoView({block:"start",behavior:"smooth"});},60);};
   v.appendChild(el("div",{class:"acc-pri",id:"pAcc"},[el("button",{type:"button",class:"btn",text:"Registrar cambio",onclick:abrirF}),
     el("button",{type:"button",class:"btn sec",text:"Entrada de pistones",onclick:()=>{Object.assign(draft.m,{tipo:"entrada",art:(pistArt("Ø 80")||{}).id||"",cant:""});irA("mov");}}),
-    menuAcc("Más acciones de pistones",[pistPend().length?null:["Informe diario para "+destPist().nom.split(" ")[0],informePist],["Repartir por almacén",formReparto],["Recuento de fin de mes",formRecuento]].filter(Boolean))]));
+    menuAcc("Más acciones de pistones",[pistPend().length?null:["Informe diario para "+destPist().nom.split(" ")[0],informePist],["Repartir por almacén",formReparto],["Recuento de fin de mes",formRecuento],
+      pistGuardadoPend()?["Devolver los pistones a los puntos",formDevolverPist]:["Guardar todos en "+((cat.almacenes[0]||{}).nom||"el almacén general"),formGuardarPist]].filter(Boolean))]));
+  {const P=pistGuardadoPend();if(P)v.appendChild(el("div",{class:"banner",id:"pGuardaBan",style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},[el("span",{style:"flex:1;min-width:180px",text:"Los pistones de los puntos están guardados en "+((cat.almacenes[0]||{}).nom||"el almacén general")+" desde el "+fmtF(P.f)+"."}),el("button",{type:"button",class:"btn peq",text:"Devolver a los puntos",onclick:formDevolverPist})]));}
   v.appendChild(el("section",{class:"card",id:"pStockCard"},[el("div",{class:"hd"},[el("h2",{text:"Stock de pistones"}),el("span",{class:"der sub",text:"Consumo: últimos 60 días"})]),
     el("div",{class:"lst solo-movil"},DIAM.map(x=>{const s=S[x];return el("button",{type:"button",class:"it",onclick:()=>{if(s.a)ficha(s.a);}},[el("span",{class:"stripe "+(s.niv==="bad"?"bad":s.niv==="warn"?"warn":"")}),
       el("div",{class:"ppal"},[el("div",{class:"t1",text:x}),el("div",{class:"t2",text:["mín "+fmtN(s.min),s.cob!=null?"para "+Math.round(s.cob)+" d":null].filter(Boolean).join(" · ")})]),
@@ -442,6 +444,45 @@ function formReparto(){const gen=cat.almacenes[0];const otros=cat.almacenes.slic
       if(!list.length){toast("No hay cambios que guardar");return false;}
       try{await addMovs(list);toast("Reparto guardado ("+list.length+" traslados)");}catch(e){toast("No se pudo guardar");return false;}render(true);}}]);}
 
+
+/* ===== GUARDAR LOS PISTONES EN EL ALMACÉN GENERAL (19/12/2026) =====
+   Lo que pidió Cristian: cuando la fábrica cierra (vacaciones) bajar de una vez todos los pistones de los almacenes
+   de producción («los puntos») al almacén general para que no los roben, y al volver devolverlos donde estaban.
+   Son traslados normales: los de guardar llevan guarda:<id> y los de vuelta vuelta:<id>. El total no cambia. */
+function pistGuardar(){const gen=cat.almacenes[0],puntos=cat.almacenes.filter(l=>gen&&l.id!==gen.id&&l.tipo==="produccion"),filas=[];
+  DIAM.forEach(x=>{const a=pistArt(x);if(a)puntos.forEach(l=>{const q=stockDe(a.id,l.id);if(q>0)filas.push({x,a,l,q});});});
+  return{gen,puntos,filas};}
+/* el último guardado que todavía no se ha devuelto */
+function pistGuardadoPend(){const T=todosMov().filter(m=>m.tipo==="traslado"&&(m.guarda||m.vuelta)),fin=new Set(T.filter(m=>m.vuelta).map(m=>m.vuelta).concat((cat.ajustes||{}).pistGuardaFin||[]));
+  const g=T.filter(m=>m.guarda&&!fin.has(m.guarda)).sort((a,b)=>(a.ts||0)-(b.ts||0)).pop();
+  return g?{id:g.guarda,f:g.f,movs:T.filter(m=>m.guarda===g.guarda)}:null;}
+function formGuardarPist(){const G=pistGuardar();
+  if(!G.gen){toast("Falta el almacén general en Catálogo");return;}
+  if(!G.filas.length){toast("No hay pistones en los almacenes de producción");return;}
+  const tot=G.filas.reduce((t,r)=>t+r.q,0);
+  dlg("Guardar los pistones en "+G.gen.nom,[el("p",{text:"Se pasan de una vez todos los pistones de los almacenes de producción a "+G.gen.nom+" (por ejemplo, cuando la fábrica cierra por vacaciones). El total no cambia. Al volver, «Devolver los pistones a los puntos» los pone otra vez donde estaban."}),
+    el("div",{class:"lst"},G.puntos.map(l=>{const F=G.filas.filter(r=>r.l.id===l.id);return F.length?el("div",{class:"it",style:"cursor:default"},[el("div",{class:"ppal"},[el("div",{class:"t1",text:l.nom}),el("div",{class:"t2",text:F.map(r=>r.x+": "+fmtN(r.q)).join(" · ")})]),el("div",{class:"cant num"},el("b",{text:fmtN(F.reduce((t,r)=>t+r.q,0))}))]):null;})),
+    el("p",{class:"hint",text:"Antes, comprueba que en cada punto hay lo que dice la app. Si no, corrígelo primero con un recuento."})],
+    [{t:"Cancelar",cls:"sec"},{t:"Guardar "+fmtN(tot)+" pistones",fn:async()=>{if(!db){toast("No se puede guardar");return false;}
+      const gid=uid(),por=quienSoy()||undefined,f=hoy();
+      const list=G.filas.map(r=>({f,tipo:"traslado",art:r.a.id,alm:r.l.id,dest:G.gen.id,cant:r.q,nota:"Guardado en "+G.gen.nom+" (fábrica cerrada)",guarda:gid,por}));
+      try{await addMovs(list);toast(fmtN(tot)+" pistones guardados en "+G.gen.nom);}catch(e){toast(e&&e.candado?e.message:"No se pudo guardar");return false;}render(true);}}]);}
+function formDevolverPist(){const P=pistGuardadoPend(),gen=cat.almacenes[0];if(!P||!gen)return;
+  const g={};P.movs.forEach(m=>{const k=m.art+"|"+m.alm;g[k]=(g[k]||0)+(+m.cant||0);});
+  const filas=Object.keys(g).map(k=>{const [a,l]=k.split("|");return{a:art(a),l:cat.almacenes.find(x=>x.id===l),q:g[k]};}).filter(r=>r.a&&r.l)
+    .sort((x,y)=>x.l.nom.localeCompare(y.l.nom)||DIAM.indexOf(x.a.diam)-DIAM.indexOf(y.a.diam));
+  const disp={};filas.forEach(r=>{if(disp[r.a.id]==null)disp[r.a.id]=Math.max(0,stockDe(r.a.id,gen.id));r.v=Math.min(r.q,disp[r.a.id]);disp[r.a.id]-=r.v;});
+  const tot=filas.reduce((t,r)=>t+r.v,0),falta=filas.some(r=>r.v<r.q),nomA=a=>a.diam||a.desc||a.nom||a.id;
+  const ls=[...new Set(filas.map(r=>r.l.id))].map(id=>filas.filter(r=>r.l.id===id));
+  dlg("Devolver los pistones a los puntos",[el("p",{text:"Se guardaron en "+gen.nom+" el "+fmtF(P.f)+". Vuelven a donde estaban:"}),
+    el("div",{class:"lst"},ls.map(F=>el("div",{class:"it",style:"cursor:default"},[el("div",{class:"ppal"},[el("div",{class:"t1",text:F[0].l.nom}),el("div",{class:"t2",text:F.map(r=>nomA(r.a)+": "+fmtN(r.v)+(r.v<r.q?" (eran "+fmtN(r.q)+")":"")).join(" · ")})]),el("div",{class:"cant num"},el("b",{text:fmtN(F.reduce((t,r)=>t+r.v,0))}))]))),
+    falta?el("p",{class:"hint",text:"De algunos ya no quedan bastantes en "+gen.nom+" (se han gastado): se devuelve lo que hay."}):null],
+    [{t:"Cancelar",cls:"sec"},{t:"Dejarlos en "+gen.nom,cls:"sec",fn:async()=>{cat.ajustes=Object.assign({},cat.ajustes,{pistGuardaFin:((cat.ajustes||{}).pistGuardaFin||[]).concat([P.id]).slice(-20)});
+        try{await saveCat();toast("Se quedan en "+gen.nom);}catch(e){toast("No se pudo guardar");return false;}render(true);}},
+     {t:"Devolver "+fmtN(tot)+" pistones",fn:async()=>{if(!db){toast("No se puede guardar");return false;}if(!tot){toast("No quedan pistones en "+gen.nom+" para devolver");return false;}
+      const por=quienSoy()||undefined,f=hoy();
+      const list=filas.filter(r=>r.v>0).map(r=>({f,tipo:"traslado",art:r.a.id,alm:gen.id,dest:r.l.id,cant:r.v,nota:"Vuelta a "+r.l.nom+" después de guardarlos en "+gen.nom,vuelta:P.id,por}));
+      try{await addMovs(list);toast(fmtN(tot)+" pistones devueltos a los puntos");}catch(e){toast(e&&e.candado?e.message:"No se pudo guardar");return false;}render(true);}}]);}
 
 /* compras de pistones: lo que entra nuevo y lo que vuelve recuperado, cada uno con su precio */
 function datosComprasPist(d0,d1){const pids={};DIAM.forEach(x=>{const a=pistArt(x);if(a)pids[a.id]=a;});const G={};let tN=0,tR=0,eN=0,eR=0,ahorro=0;const sinP=new Set();

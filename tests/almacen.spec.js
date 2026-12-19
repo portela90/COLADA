@@ -2991,3 +2991,39 @@ test('Pedir al taller que traiga: cada eje dice en qué máquinas va', async ({ 
   expect(esperado).toBeTruthy();
   expect(err).toEqual([]);
 });
+
+test('Pistones: guardar de una vez todos los de los puntos en el almacén general (vacaciones) y devolverlos', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(1200);
+  const stock = () => page.evaluate(() => { const s = {}; Object.values(window.__D.mov).flatMap(m => m.items || []).forEach(m => { if (!/^pist-/.test(m.art)) return; const c = +m.cant || 0;
+    const add = (l, q) => { s[l] = (s[l] || 0) + q; }; if (m.tipo === 'entrada' || m.tipo === 'ajuste') add(m.alm, c); else if (m.tipo === 'salida') add(m.alm, -c); else if (m.tipo === 'traslado') { add(m.alm, -c); add(m.dest, c); } }); return s; });
+  const s0 = await stock();
+  const enPuntos = (s0.n1 || 0) + (s0.n1b || 0) + (s0.n2 || 0);
+  expect(enPuntos).toBeGreaterThan(0);
+  await page.evaluate(() => [...document.querySelectorAll('#tabs button')].find(b => b.textContent.includes('Más')).click()); await page.waitForTimeout(200);
+  await page.locator('.tile .tt', { hasText: /^Pistones$/ }).click(); await page.waitForTimeout(300);
+  await page.locator('button[aria-label="Más acciones de pistones"]').click();
+  await page.locator('.dlg .acc-menu button', { hasText: 'Guardar todos en Almacén general' }).click(); await page.waitForTimeout(200);
+  await expect(page.locator('.dlg')).toContainText('Almacén producción N1A');
+  expect(await desbordes(page)).toEqual([]);
+  const bt = page.locator('.dlg button', { hasText: /^Guardar \d+ pistones$/ });
+  const n = Number((await bt.textContent()).match(/\d+/)[0]);
+  const pos = await page.evaluate(() => { let t = 0; const s = {}; Object.values(window.__D.mov).flatMap(m => m.items || []).forEach(m => { if (!/^pist-/.test(m.art)) return; const c = +m.cant || 0;
+    const add = (l, q) => { const k = m.art + '|' + l; s[k] = (s[k] || 0) + q; }; if (m.tipo === 'entrada' || m.tipo === 'ajuste') add(m.alm, c); else if (m.tipo === 'salida') add(m.alm, -c); else if (m.tipo === 'traslado') { add(m.alm, -c); add(m.dest, c); } });
+    Object.keys(s).forEach(k => { if (/\|(n1|n1b|n2)$/.test(k) && s[k] > 0) t += s[k]; }); return t; });
+  expect(n).toBe(pos);
+  await bt.click(); await page.waitForTimeout(600);
+  const s1 = await stock();
+  expect(s1.gen).toBe((s0.gen || 0) + n);
+  expect((s1.n1 || 0) + (s1.n1b || 0) + (s1.n2 || 0)).toBe(enPuntos - n);   // solo quedan los que estaban en negativo
+  await expect(page.locator('#pGuardaBan')).toContainText('guardados en Almacén general');
+  // al volver: se devuelven a donde estaban
+  await page.locator('#pGuardaBan button', { hasText: 'Devolver a los puntos' }).click(); await page.waitForTimeout(200);
+  await page.locator('.dlg button', { hasText: 'Devolver ' + n + ' pistones' }).click(); await page.waitForTimeout(600);
+  const s2 = await stock();
+  for (const l of ['gen', 'n1', 'n1b', 'n2']) expect(s2[l] || 0, l).toBe(s0[l] || 0);
+  await expect(page.locator('#pGuardaBan')).toHaveCount(0);
+  const tr = await page.evaluate(() => Object.values(window.__D.mov).flatMap(m => m.items || []).filter(m => m.guarda || m.vuelta));
+  expect(tr.every(m => m.tipo === 'traslado')).toBe(true);
+  expect(err).toEqual([]);
+});
