@@ -70,6 +70,11 @@ async function borrarApunte(r,i,kg,fa){
   if(!(await confirmar(txt,{titulo:"Borrar apunte",ok:"Borrar",peligro:true})))return false;
   await delMov(r.i,r.f);
   if(lote&&!otros.length&&!(lote.kgInv>0)&&!(lote.fardosInv>0)){try{await db.doc("lotes/"+lote.id).delete();}catch(e){}}
+  /* 19/12/2026: si esa entrada estaba unida a un camión del calendario, el camión vuelve a «por llegar»
+     (si no, el siguiente camión que llega se une al de al lado y los proveedores salen cambiados) */
+  if(lote){try{let cambia=false;const c=Object.assign({},cfg.plan||{});Object.keys(c).forEach(m=>{const pl=c[m]||{};if(!(pl.entradas||[]).some(x=>x.rec&&x.rec.l===lote.id))return;
+      c[m]=Object.assign({},pl,{entradas:pl.entradas.map(x=>{if(!(x.rec&&x.rec.l===lote.id))return x;cambia=true;const n=Object.assign({},x);delete n.rec;return n;})});});
+    if(cambia){cfg.plan=c;await saveCfg();}}catch(e){}}
   return true;
 }
 async function saveCfg(){await db.doc("cfg/app").set(cfg);}

@@ -150,7 +150,8 @@ function calCamionesCard(o){const {m,ents,cons,SIp,B,cams,urgencia,MC}=o,h=hoy()
   let arrastra=null;
   /* 19/12/2026: los camiones que ya han llegado conservan el color de su proveedor (antes salían en gris y no se
      sabía qué había entrado en cada nave); al tocarlos se ve qué colada fue */
-  const llegado=x=>{const L=x.rec&&x.rec.l?lotes.find(l=>l.id===x.rec.l):null;return L?{p:L.proveedor||x.p,col:L.nombre,nave:L.nave,f:L.entrada||x.rec.f,kg:L.kg}:{p:x.p};};
+  const conEntrada=new Set(todosMovs().filter(r=>r.t==="E"&&r.d).map(r=>r.d));
+  const llegado=x=>{const L=x.rec&&x.rec.l&&conEntrada.has(x.rec.l)?lotes.find(l=>l.id===x.rec.l):null;return L?{p:L.proveedor||x.p,col:L.nombre,nave:L.nave,f:L.entrada||x.rec.f,kg:L.kg}:{p:x.p};};
   const chip=(x,i)=>{const esB=x.o==="B",R=x.rec?llegado(x):null,pp=R?R.p:x.p,c=esB?"var(--warn)":colProv(pp,provs);
     const mal=!esB&&!x.rec&&x.p&&!permiteNave(x.p,x.k);
     const b=el("button",{type:"button",class:"cc-chip"+(x.rec?" rec":"")+(esB?" b":"")+(mal?" mal":""),style:"--cc:"+c,draggable:x.rec?null:"true",

@@ -781,7 +781,9 @@ test('Calendario de camiones: los camiones que ya han llegado siguen con el colo
   await page.clock.setFixedTime(new Date('2026-11-12T10:00:00+01:00'));
   await page.setViewportSize({ width: 1300, height: 900 });
   await page.goto(url); await page.waitForTimeout(900);
-  const lote = await page.evaluate(() => __D.lotes ? Object.keys(__D.lotes)[0] : null);
+  const lote = 'lcam1';
+  await page.evaluate(async () => { await db.doc('lotes/lcam1').set({ nombre: 'C-77777', nave: 'Nave 1', material: 'L-2630', proveedor: 'Bepesa', entrada: '2026-11-09', donde: 'nave', kgInv: 0, fardosInv: 0 });
+    const mv = __D.mov['2026-11'] || { items: [] }; mv.items = (mv.items || []).concat([{ i: 'ecam1', t: 'E', f: '2026-11-09', d: 'lcam1', fa: 37, kg: 25000 }]); await db.doc('mov/2026-11').set(mv); });
   await page.evaluate(async l => { const app = Object.assign({}, __D.cfg.app); app.proveedores = ['Bepesa', 'Estrella'];
     app.plan = { '2026-11': { camiones: [{ p: 'Bepesa', m: 'L-2630', n: 2 }], consumo: { 'Nave 1|L-2630': 2 },
       entradas: [{ f: '2026-11-09', k: 'Nave 1|L-2630', fa: 37, o: 'C', p: 'Bepesa', rec: { f: '2026-11-09', k: 'Nave 1|L-2630', l } },
@@ -795,10 +797,10 @@ test('Calendario de camiones: los camiones que ya han llegado siguen con el colo
   const bg = el => el.evaluate(b => getComputedStyle(b).backgroundColor);
   expect(await bg(lleg)).toBe(await bg(nuevo));          // mismo color que un camión de Bepesa que no ha llegado
   expect(await lleg.evaluate(b => getComputedStyle(b.closest('.cc-d')).opacity)).toBe('1');
-  const nom = await page.evaluate(l => (__D.lotes[l] || {}).nombre, lote);
+  const nom = 'C-77777';
   await lleg.click();
   await expect(page.locator('#toast')).toContainText('Llegó');
-  if (nom) await expect(page.locator('#toast')).toContainText(nom);
+  await expect(page.locator('#toast')).toContainText(nom);
   expect(err).toEqual([]);
 });
 
@@ -1548,4 +1550,25 @@ test.describe('En el móvil (pantalla táctil)', () => {
     expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('q');
     expect(err).toEqual([]);
   });
+});
+
+test('Borrar una entrada unida a un camión del calendario: el camión vuelve a «por llegar» y no se une al de al lado', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(900);
+  // una entrada nueva este mes, unida a un camión del plan
+  const info = await page.evaluate(async () => {
+    const h = new Date().toISOString().slice(0, 10), m = h.slice(0, 7);
+    await db.doc('lotes/lprueba').set({ nombre: 'PRUEBA-1', nave: 'Nave 1', material: 'L-2630', proveedor: 'Bepesa', entrada: h, donde: 'nave', kgInv: 0, fardosInv: 0 });
+    const mv = __D.mov[m] || { items: [] }; mv.items = (mv.items || []).concat([{ i: 'eprueba', t: 'E', f: h, d: 'lprueba', fa: 10, kg: 7000 }]); await db.doc('mov/' + m).set(mv);
+    const app = Object.assign({}, __D.cfg.app); app.plan = { [m]: { camiones: [], consumo: {}, entradas: [{ f: h, k: 'Nave 1|L-2630', fa: 10, o: 'C', p: 'Bepesa', rec: { f: h, k: 'Nave 1|L-2630', l: 'lprueba' } }] } };
+    await db.doc('cfg/app').set(app); return { m };
+  }); await page.waitForTimeout(500);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Informes').click()); await page.waitForTimeout(400);
+  await page.locator('.stk-grid .stk-t', { hasText: 'Movimientos' }).click(); await page.waitForTimeout(400);
+  const fila = page.locator('tr', { hasText: 'PRUEBA-1' }).first();
+  await fila.locator('button', { hasText: 'Borrar' }).click(); await page.waitForTimeout(200);
+  await page.locator('.dlg button', { hasText: /^Borrar$/ }).click(); await page.waitForTimeout(700);
+  const pl = await page.evaluate(m => __D.cfg.app.plan[m].entradas[0], info.m);
+  expect(pl.rec).toBeUndefined();
+  expect(err).toEqual([]);
 });
