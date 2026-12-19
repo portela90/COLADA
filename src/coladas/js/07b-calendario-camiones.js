@@ -148,11 +148,14 @@ function calCamionesCard(o){const {m,ents,cons,SIp,B,cams,urgencia,MC}=o,h=hoy()
   const ideas=verIdea?ideaReparto(m,ents,cams,cons,SIp):[];
   const sinDia=cams.reduce((a,c)=>a+Math.max(0,(c.n||0)-ents.filter(x=>x.o!=="B"&&x.p===c.p&&x.k&&x.k.split("|")[1]===c.m).length),0);
   let arrastra=null;
-  const chip=(x,i)=>{const esB=x.o==="B",c=esB?"var(--warn)":colProv(x.p,provs);
+  /* 19/12/2026: los camiones que ya han llegado conservan el color de su proveedor (antes salían en gris y no se
+     sabía qué había entrado en cada nave); al tocarlos se ve qué colada fue */
+  const llegado=x=>{const L=x.rec&&x.rec.l?lotes.find(l=>l.id===x.rec.l):null;return L?{p:L.proveedor||x.p,col:L.nombre,nave:L.nave,f:L.entrada||x.rec.f,kg:L.kg}:{p:x.p};};
+  const chip=(x,i)=>{const esB=x.o==="B",R=x.rec?llegado(x):null,pp=R?R.p:x.p,c=esB?"var(--warn)":colProv(pp,provs);
     const mal=!esB&&!x.rec&&x.p&&!permiteNave(x.p,x.k);
     const b=el("button",{type:"button",class:"cc-chip"+(x.rec?" rec":"")+(esB?" b":"")+(mal?" mal":""),style:"--cc:"+c,draggable:x.rec?null:"true",
-      title:(esB?"Traída del externo":"Camión"+(x.p?" de "+x.p:""))+" · "+fmt(x.fa)+" f"+(x.rec?" · ya ha llegado":" · toca para moverlo"),
-      onclick:async e=>{e.stopPropagation();if(x.rec){toast("Este camión ya ha llegado");return;}
+      title:(esB?"Traída del externo":"Camión"+(pp?" de "+pp:""))+" · "+fmt(x.fa)+" f"+(x.rec?" · ya ha llegado"+(R&&R.col?" · colada "+R.col:""):" · toca para moverlo"),
+      onclick:async e=>{e.stopPropagation();if(x.rec){toast((esB?"Traída del externo":"Llegó"+(pp?" de "+pp:""))+(R&&R.col?" · colada "+R.col:"")+(R&&R.nave?" · "+R.nave:"")+" · "+fmt(x.fa)+" fardos"+(R&&R.f?" · "+dmy(R.f):""));return;}
         if(pincelProv&&!esB){if(x.p===pincelProv)return;try{await moverEntrada(m,ents,i,{p:pincelProv});toast(dmy(x.f)+": camión de "+pincelProv);render();}catch(er){toast("No se pudo guardar");}return;}
         dlgCamion(m,ents,i,provs);},
       ondragstart:e=>{arrastra=i;try{e.dataTransfer.setData("text/plain",String(i));e.dataTransfer.effectAllowed="move";}catch(er){}}},

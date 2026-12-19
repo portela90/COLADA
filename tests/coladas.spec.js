@@ -776,6 +776,32 @@ test('Recuento diario: cada nave se guarda por separado', async ({ page }) => {
   expect(err).toEqual([]);
 });
 
+test('Calendario de camiones: los camiones que ya han llegado siguen con el color de su proveedor y dicen qué colada fue', async ({ page }) => {
+  const err = await vigila(page);
+  await page.clock.setFixedTime(new Date('2026-11-12T10:00:00+01:00'));
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await page.goto(url); await page.waitForTimeout(900);
+  const lote = await page.evaluate(() => __D.lotes ? Object.keys(__D.lotes)[0] : null);
+  await page.evaluate(async l => { const app = Object.assign({}, __D.cfg.app); app.proveedores = ['Bepesa', 'Estrella'];
+    app.plan = { '2026-11': { camiones: [{ p: 'Bepesa', m: 'L-2630', n: 2 }], consumo: { 'Nave 1|L-2630': 2 },
+      entradas: [{ f: '2026-11-09', k: 'Nave 1|L-2630', fa: 37, o: 'C', p: 'Bepesa', rec: { f: '2026-11-09', k: 'Nave 1|L-2630', l } },
+                 { f: '2026-11-16', k: 'Nave 1|L-2630', fa: 37, o: 'C', p: 'Bepesa' }] } };
+    await db.doc('cfg/app').set(app); }, lote); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Plan').click()); await page.waitForTimeout(300);
+  await page.locator('.stk-t', { hasText: 'Calendario de camiones' }).first().click(); await page.waitForTimeout(400);
+  const card = page.locator('.card', { hasText: 'Calendario de camiones' });
+  const lleg = card.locator('.cc-chip.rec'), nuevo = card.locator('.cc-chip:not(.rec)');
+  await expect(lleg).toHaveCount(1);
+  const bg = el => el.evaluate(b => getComputedStyle(b).backgroundColor);
+  expect(await bg(lleg)).toBe(await bg(nuevo));          // mismo color que un camión de Bepesa que no ha llegado
+  expect(await lleg.evaluate(b => getComputedStyle(b.closest('.cc-d')).opacity)).toBe('1');
+  const nom = await page.evaluate(l => (__D.lotes[l] || {}).nombre, lote);
+  await lleg.click();
+  await expect(page.locator('#toast')).toContainText('Llegó');
+  if (nom) await expect(page.locator('#toast')).toContainText(nom);
+  expect(err).toEqual([]);
+});
+
 test('Calendario de camiones: stock de cada día, camiones del color del proveedor y se mueven de día y de nave', async ({ page }) => {
   const err = await vigila(page);
   await page.clock.setFixedTime(new Date('2026-11-05T10:00:00+01:00'));
