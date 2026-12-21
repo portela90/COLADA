@@ -40,7 +40,7 @@ function periodoC(q){const h=hoy(),y=+h.slice(0,4),mo=+h.slice(5,7),ini=(a,b)=>a
   if(/\b(este|el) ano\b|\ben lo que va de ano\b/.test(q))return{d:y+"-01-01",h,t:"este año",re:/\b(en lo que va de|este|el) ano\b/};
   if((m=q.match(/\bultim[oa]s? (\d+) (dias?|semanas?|meses|mes)\b/))){const n=+m[1],u=m[2][0];return{d:menos(u==="d"?n:u==="s"?n*7:n*30),h,t:"últimos "+n+" "+(u==="d"?"días":u==="s"?"semanas":"meses"),re:/\bultim[oa]s? \d+ (dias?|semanas?|meses|mes)\b/};}
   const mi=MES_C.findIndex(x=>new RegExp("\\b"+x+"\\b").test(q));
-  if(mi>=0){const ya=q.match(/\b(20\d\d)\b/);const a=ya?+ya[1]:(mi+1>mo?y-1:y);return{d:ini(a,mi+1),h:fin(a,mi+1),t:Mayus(MES_C[mi])+" "+a,re:new RegExp("\\b(en |de )?"+MES_C[mi]+"( de)?( 20\\d\\d)?\\b")};}
+  if(mi>=0){const ya=q.match(/\b(20\d\d)\b/);const a=ya?+ya[1]:(mi+1>mo?y-1:y);return{d:ini(a,mi+1),h:fin(a,mi+1),t:Mayus(MES_C[mi])+" "+a,re:new RegExp("\\b(en |de |durante )?(el |este )?(mes (de )?)?"+MES_C[mi]+"( de)?( 20\\d\\d)?\\b")};}
   if((m=q.match(/\b(20\d\d)\b/)))return{d:m[1]+"-01-01",h:m[1]+"-12-31",t:"el año "+m[1],re:/\b(en |el )?20\d\d\b/};
   return null;}
 /* los datos: coladas (lo que hay) y apuntes (lo que ha pasado) */

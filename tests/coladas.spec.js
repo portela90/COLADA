@@ -1572,3 +1572,23 @@ test('Borrar una entrada unida a un camión del calendario: el camión vuelve a 
   expect(pl.rec).toBeUndefined();
   expect(err).toEqual([]);
 });
+
+test('Consultas: «Entradas mes de <mes> en nave 1» entiende «mes de» y no lo usa como filtro', async ({ page }) => {
+  const err = await vigila(page);
+  await page.goto(url); await page.waitForTimeout(900);
+  const F = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 10); const p = n => String(n).padStart(2, '0'); return { iso: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), m: d.getMonth() }; });
+  const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  await page.evaluate(async F => {
+    const mm = F.iso.slice(0, 7);
+    await db.doc('lotes/k1').set({ nombre: 'C30001', material: 'L-2630', nave: 'Nave 1', donde: 'nave', kgInv: 0, fardosInv: 0, entrada: F.iso, proveedor: 'BEFESA', albaran: 'CEVA2601688' });
+    await db.doc('mov/' + mm).set({ items: [{ i: 'e1', t: 'E', f: F.iso, d: 'k1', fa: 30, kg: 21000, a: 'CEVA2601688' }] });
+  }, F);
+  await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent === 'Informes').click()); await page.waitForTimeout(400);
+  const pregunta = async t => { await page.fill('#bqQ', t); await page.waitForTimeout(200); const r = (await page.locator('.bq-res').innerText()).replace(/\s+/g, ' '); expect(r, t).not.toMatch(/undefined|NaN/); return r; };
+  for (const q of ['Entradas  mes de ' + MES[F.m] + ' en nave 1', 'Entradas en el mes de ' + MES[F.m] + ' nave 1']) {
+    const r = await pregunta(q);
+    expect(r, q).toMatch(/ha entrado 21\.?000 kg \(30 fardos\) en Nave 1/);
+    expect(r, q).not.toMatch(/No (he encontrado|encuentro) «mes»/);
+  }
+  expect(err).toEqual([]);
+});
