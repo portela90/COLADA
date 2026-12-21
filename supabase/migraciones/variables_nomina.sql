@@ -51,5 +51,30 @@ begin
   on conflict (mes, trabajador) do update set datos = excluded.datos, por = excluded.por, actualizado = now();
 end $$;
 
+-- ---------- semana para Muse ----------
+-- Al generar el informe semanal en PDF, la app guarda aquí los datos de la semana (una fila por semana ISO).
+-- Muse los lee cada lunes con su conexión de solo lectura. Si se vuelve a generar, se sobrescribe; no se borra nada.
+create table if not exists variables_semana (
+  semana text primary key check (semana ~ '^\d{4}-W\d{2}$'),   -- «2026-W51»
+  data jsonb not null,                                          -- el JSON de la semana (version 2)
+  guardado timestamptz not null default now(),                  -- cuándo se guardó (la última vez)
+  por uuid references trabajadores(id)                          -- quién generó el informe
+);
+alter table variables_semana enable row level security;
+revoke all on variables_semana from anon, authenticated;
+
+create or replace function public.variables_semana_guardar(p_tok uuid, p_semana text, p_data jsonb) returns void
+language plpgsql security definer set search_path to 'public' as $$
+declare t trabajadores;
+begin
+  t := _admin(p_tok);
+  if coalesce(p_semana, '') !~ '^\d{4}-W\d{2}$' or p_data is null or jsonb_typeof(p_data) <> 'object'
+     or p_data->>'semana' is distinct from p_semana then raise exception 'FALTAN_DATOS'; end if;
+  insert into variables_semana(semana, data, guardado, por) values (p_semana, p_data, now(), t.id)
+  on conflict (semana) do update set data = excluded.data, guardado = now(), por = excluded.por;
+end $$;
+revoke all on function public.variables_semana_guardar(uuid, text, jsonb) from public;
+grant execute on function public.variables_semana_guardar(uuid, text, jsonb) to anon, authenticated;
+
 revoke all on function public.var_nomina_mes(uuid, text), public.var_nomina_guardar(uuid, text, uuid, jsonb) from public;
 grant execute on function public.var_nomina_mes(uuid, text), public.var_nomina_guardar(uuid, text, uuid, jsonb) to anon, authenticated;

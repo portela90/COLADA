@@ -89,3 +89,29 @@ test('Informe semanal: el Excel lleva la hoja «Variables ISS» con el centro y 
   expect(fila).toContain('Sustituye a Josefa Ruiz (baja)');
   expect(err).toEqual([]);
 });
+
+test('Informe semanal en PDF: guarda la semana para Muse (una fila por semana, sin inventar datos)', async ({ page }) => {
+  preparar();
+  await page.addInitScript(() => { window.open = () => ({}); });
+  const { llamadas } = await abre(page, ADMIN, '?ir=resumen');
+  await page.locator('#informe').getByRole('button', { name: 'Solo PDF' }).click();
+  await expect.poll(() => llamadas.filter(x => x[0] === 'variables_semana_guardar').length, { timeout: 10000 }).toBe(1);
+  const b = llamadas.find(x => x[0] === 'variables_semana_guardar')[1];
+  expect(b.p_semana).toBe('2026-W43');
+  const D = b.p_data;
+  expect(D).toMatchObject({ version: 2, semana: '2026-W43', fechaInicio: '2026-10-19', fechaFin: '2026-10-25', centro: 'CENTRO INVENTADO, S.A.', ds: '0000000001' });
+  expect(D.generadoEl).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
+  const ah = D.personas.find(p => p.nombre === 'Ahmed El Hait'), jo = D.personas.find(p => p.nombre === 'Josefa Ruiz');
+  expect(Object.keys(ah).sort()).toEqual(['ausencias', 'bolsaHoras', 'diasTrabajados', 'extraHoras', 'festivoDiurno', 'fueraPresupuestoHoras', 'horasTrabajadas', 'jornada', 'nocturnidadHoras', 'nombre', 'notas', 'plusTransporteFechas', 'sabadosExtra', 'sustituciones'].sort());
+  expect(ah.diasTrabajados).toEqual(['2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-25']);
+  expect(ah.plusTransporteFechas).toEqual(ah.diasTrabajados);
+  expect(ah.festivoDiurno).toEqual([{ fecha: '2026-10-25', horas: 8 }]);       // domingo
+  expect(ah.nocturnidadHoras).toBe(30);                                        // 6 h de noche × 5 días
+  expect(ah.sustituciones).toEqual(['20', '21', '22', '23'].map(d => ({ fecha: '2026-10-' + d, horas: 1, sustituyeA: 'Josefa Ruiz', motivo: 'baja' })));
+  expect(typeof ah.bolsaHoras).toBe('number');
+  expect(ah.sabadosExtra).toEqual([]);
+  expect(ah.notas).toBeNull();
+  expect(jo.ausencias).toEqual(['20', '21', '22', '23'].map(d => ({ fecha: '2026-10-' + d, motivo: 'baja' })));
+  expect(jo.diasTrabajados).toEqual(['2026-10-19']);
+  expect(JSON.stringify(D)).not.toContain('600000000');                         // sin teléfonos
+});

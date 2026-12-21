@@ -6,6 +6,7 @@
    · Pluses, km, dietas y retén se apuntan a mano cada mes (tabla var_nomina).
    Sale en el informe semanal (PDF y Excel) y como Excel del mes en «Resumen». */
 const NOM_CONC=[["resp","Plus responsabilidad"],["turn","Plus turnicidad"],["cal","Plus calidad"],["abs","Plus absentismo"],["fes","Plus festivo"],["otro","Otro plus"],["km","Kilómetros"],["dietas","Dietas"],["reten","Retén"]];
+const NOM_MUSE_FALTA={baja:"baja",vacaciones:"vacaciones",permiso:"permiso",formacion:"formacion",compensa:"compensa_bolsa",otro:"absentismo"};
 const NOM_FALTA={baja:"Baja",vacaciones:"Vacaciones",permiso:"Permiso",formacion:"Formación",compensa:"Compensa bolsa",otro:"Otra falta"};
 /* horas de un tramo [inicio, fin] que caen entre las 22:00 y las 6:00 (si el fin es antes que el inicio, pasa de medianoche) */
 function horasNoche(tr){return(tr||[]).reduce((t,r)=>{let a=HM(r[0]),b=HM(r[1]);if(!(a>=0)||!(b>=0))return t;if(b<=a)b+=1440;
@@ -19,16 +20,23 @@ async function variablesPeriodo(desde,hasta){
   const V0=VM.find(x=>x)||{},PL={};VM.forEach((x,i)=>{if(x)(x.filas||[]).forEach(r=>{(PL[r.trabajador]=PL[r.trabajador]||[]).push([meses[i],r.datos]);});});
   const lim=hasta<hoyISO()?hasta:hoyISO(),filas=[];
   W.filter(w=>w.activo&&w.rol!=="admin"&&w.jornada!=="externo").sort((a,b)=>a.nombre.localeCompare(b.nombre,"es")).forEach(w=>{
-    const p={id:w.id,nombre:w.nombre,horas:0,noct:0,fd:0,fn:0,extra:0,fuera:0,sust:0,mot:new Set(),aus:{},pluses:""};
-    for(let f=desde;f<=lim;f=sumaD(f,1)){const x=RH[w.id+"|"+f],esF=FES.has(f),dow=new Date(f+"T12:00:00").getDay();
+    const p={id:w.id,nombre:w.nombre,jornada:w.jornada||null,horas:0,noct:0,fd:0,fn:0,extra:0,fuera:0,sust:0,mot:new Set(),aus:{},pluses:"",
+      conHorario:Object.keys(w.horario||{}).some(k=>((w.horario||{})[k]||[]).length),
+      /* día a día (para Muse): */ dias:[],fesD:[],sabEx:[],susL:[],ausL:[],exc:0,paid:0,nd:0};
+    for(let f=desde;f<=lim;f=sumaD(f,1)){const x=RH[w.id+"|"+f],esF=FES.has(f),dow=new Date(f+"T12:00:00").getDay();p.nd++;
       const tr=(w.horario||{})[diaClave(f)]||[],own=horasTramos(tr),su=sustDe(SU,W,w.id,f);
       const def=esF?0:Math.max(own,su?su.h:0),fa=faltaDia(x,SU,w.id,f);
       const h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:def);
-      if(fa)p.aus[fa]=(p.aus[fa]||0)+1;
-      if(h>0){const n=Math.min(h,horasNoche(tr)),d=h-n;p.horas+=h;
-        if(esF||dow===0){p.fd+=d;p.fn+=n;}else p.noct+=n;}
-      p.extra+=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;p.fuera+=x?(+x.fuera||0):0;
-      const sj=horasPorSust(own,su,esF,h);if(sj>0){p.sust+=sj;p.mot.add(sustTxt(su));}}
+      if(fa){p.aus[fa]=(p.aus[fa]||0)+1;p.ausL.push({fecha:f,motivo:NOM_MUSE_FALTA[fa]||fa});}
+      if(faltaNoResta(fa)||(esF&&h===0))p.exc+=own;
+      if(h>0){const n=Math.min(h,horasNoche(tr)),d=h-n;p.horas+=h;p.dias.push(f);
+        if(esF||dow===0){p.fd+=d;p.fn+=n;if(d>0)p.fesD.push({fecha:f,horas:num2(d)});}else p.noct+=n;}
+      const em=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;p.extra+=em;p.paid+=em;if(dow===6&&em>0)p.sabEx.push({fecha:f,horas:num2(em)});
+      p.fuera+=x?(+x.fuera||0):0;
+      const sj=horasPorSust(own,su,esF,h);if(sj>0){p.sust+=sj;p.mot.add(sustTxt(su));p.susL.push({fecha:f,horas:num2(sj),sustituyeA:su.aus,motivo:String(su.mot||"").toLowerCase()});}}
+    /* bolsa de la semana, como en el PDF: solo jornada completa y semana entera ya pasada */
+    {const c=w.horas_contrato!=null&&w.horas_contrato!==""?+w.horas_contrato:35;
+     p.bolsa=(w.jornada==="completa"&&p.nd===7&&lim===hasta&&desde>=BOLSA_INICIO)?num2(p.horas-p.paid-(c*p.nd/7-p.exc)):null;}
     const pl=(PL[w.id]||[]).map(([m,d])=>(meses.length>1?mesNom(m)+": ":"")+plusesTxt(d)).filter(Boolean);
     p.pluses=pl.join(" | ");p.motivo=[...p.mot].join(" · ");
     p.ausTxt=Object.keys(p.aus).map(k=>(NOM_FALTA[k]||k)+" "+p.aus[k]+" d").join(", ");
@@ -61,3 +69,18 @@ async function formVariables(mes){const ym=mes.slice(0,7);let R,W;
       :fld(n,inp(d[k],v=>d[k]=v,{placeholder:k==="km"?"km del mes":"sí o cantidad","aria-label":n})));
     dlg(w.nombre+" · "+mesNom(ym),el("div",null,campos.concat([fld("Nota",inp(d.nota,v=>d.nota=v,{placeholder:"opcional"}))])),
       [{t:"Volver",cls:"sec",fn:()=>{formVariables(ym);}},{t:"Guardar",cls:"ok",fn:async()=>{await rpc("var_nomina_guardar",{p_tok:S.tok,p_mes:ym,p_trab:w.id,p_datos:d});toast("Guardado");formVariables(ym);}}]);}}
+
+/* ---------- semana para Muse (21/12/2026) ----------
+   Al generar el informe semanal en PDF se guarda la semana en la tabla variables_semana (limpieza-cie), que Muse
+   lee cada lunes (solo lectura). Una fila por semana ISO («2026-W51»); si se vuelve a generar, se sobrescribe.
+   Solo nombre y horas: nada de teléfonos ni otros datos personales. null = la app no lo sabe; 0 = cero. */
+function isoSemana(f){const d=new Date(f+"T12:00:00");d.setDate(d.getDate()+3-((d.getDay()+6)%7));return d.getFullYear()+"-W"+String(numSemana(f)).padStart(2,"0");}
+function ahoraLocal(){const d=new Date(),o=-d.getTimezoneOffset(),p=n=>String(Math.floor(Math.abs(n))).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())+(o>=0?"+":"-")+p(o/60)+":"+p(o%60);}
+function datosMuse(V){return{version:2,semana:isoSemana(V.desde),fechaInicio:V.desde,fechaFin:V.hasta,
+  centro:V.centro||"INYECTAMETAL, S.A.",ds:V.ds||"0184786110",generadoEl:ahoraLocal(),
+  personas:V.filas.map(p=>({nombre:p.nombre,jornada:p.jornada,horasTrabajadas:num2(p.horas),diasTrabajados:p.dias.slice(),
+    plusTransporteFechas:p.dias.slice(),festivoDiurno:p.fesD,sabadosExtra:p.sabEx,
+    nocturnidadHoras:p.conHorario?num2(p.noct+p.fn):null,extraHoras:num2(p.extra),fueraPresupuestoHoras:num2(p.fuera),
+    sustituciones:p.susL,bolsaHoras:p.bolsa,ausencias:p.ausL,notas:null}))};}
+async function guardarSemanaMuse(V){const D=datosMuse(V);await rpc("variables_semana_guardar",{p_tok:S.tok,p_semana:D.semana,p_data:D});return D.semana;}

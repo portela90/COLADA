@@ -227,6 +227,9 @@ async function informe(desde,que){const hasta=sumaD(desde,6);const msg=el("p",{c
     if(!O.length){cerrar();dlg("Sin trabajos esa semana",el("p",{class:"hint",style:"font-size:15px",text:"Esa semana no tiene trabajos. Usa las flechas ◀ del informe para elegir otra semana. Los datos empiezan el 05/10."}),[{t:"Cerrar",cls:"sec"}]);return;}
     const files=[];
     pr("Calculando las variables para nómina…",10);try{X.V=await variablesPeriodo(desde,hasta);}catch(e){X.V=null;}
+    /* con el PDF se guarda la semana para Muse; si falla, se avisa y el PDF sale igual */
+    if(que!=="xlsx"){if(!X.V)toast("No se pudo guardar la semana para Muse: no se han podido calcular las horas");
+      else try{await guardarSemanaMuse(X.V);toast("Semana guardada para Muse");}catch(e){toast("No se pudo guardar la semana para Muse: "+(e.message||e));}}
     if(que!=="xlsx"){pr("Montando el PDF…",15);files.push(new File([await hacerPDF(O,X,desde,hasta,pr)],base+".pdf",{type:"application/pdf"}));}
     if(que!=="pdf"){pr("Montando el Excel…",90);files.push(new File([await hacerXLSX(O,X,desde,hasta)],base+".xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));}
     cerrar();
