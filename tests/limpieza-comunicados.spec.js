@@ -28,11 +28,16 @@ test('Operario: bandeja con «Enterado», «Sí» / «No» y respuesta corta; ma
   expect(await desbordes(page)).toEqual([]);
   await expect.poll(() => llamadas.filter(x => x[0] === 'comunicado_leer').length).toBeGreaterThan(0);
   expect(llamadas.find(x => x[0] === 'comunicado_leer')[1].p_ids).toEqual(['c1', 'c2', 'c3']);
+  // tras cada respuesta la bandeja se vuelve a pintar: se espera a que quede apuntada y a que se repinte antes de seguir
+  const contestadas = () => llamadas.filter(x => x[0] === 'comunicado_contestar').length;
+  const repintada = async n => { await expect.poll(contestadas).toBe(n); await expect.poll(() => llamadas.filter(x => x[0] === 'comunicados_mios').length).toBeGreaterThan(n); await page.waitForTimeout(300); };
   await b.locator('.com-av', { hasText: 'Simulacro' }).getByRole('button', { name: 'Enterado' }).click();
+  await repintada(1);
   await page.locator('#comBandeja .com-av', { hasText: 'sábado' }).getByRole('button', { name: 'Sí', exact: true }).click();
+  await repintada(2);
   await page.locator('#comBandeja .com-av', { hasText: 'talla' }).getByRole('textbox', { name: 'Tu respuesta' }).fill(' Talla L ');
   await page.locator('#comBandeja .com-av', { hasText: 'talla' }).getByRole('button', { name: 'Enviar respuesta' }).click();
-  await expect.poll(() => llamadas.filter(x => x[0] === 'comunicado_contestar').length).toBe(3);
+  await expect.poll(contestadas).toBe(3);
   const c = llamadas.filter(x => x[0] === 'comunicado_contestar').map(x => [x[1].p_id, x[1].p]);
   expect(c).toEqual([['c1', { enterado: true }], ['c2', { respuesta: 'si' }], ['c3', { respuesta: 'Talla L' }]]);
   expect(err).toEqual([]);
