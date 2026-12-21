@@ -1,5 +1,6 @@
 // Limpieza: variables para nómina (ISS), 21/12/2026. Personas y datos inventados.
-// Por persona: horas, nocturnidad, festivo de día y de noche (festivo = domingo o festivo del calendario), extra,
+// Por persona: horas, nocturnidad, plus festivo domingo (días: domingos trabajados), festivo diurno y nocturno (horas en
+// festivos del calendario; un domingo normal no cuenta aquí), extra,
 // fuera de presupuesto, sustitución con motivo, ausencias y pluses del mes. En «Resumen» (Excel del mes y pluses)
 // y en el informe semanal (Excel con la hoja «Variables ISS»).
 const { test, expect } = require('@playwright/test');
@@ -38,10 +39,11 @@ test('Resumen: Excel de variables del mes con nocturnidad, festivos, sustitució
   const F = X[X._hojas[0]];
   const cab = F.find(r => r[0] === 'Persona'), c = t => cab.indexOf(t);
   const ah = F.find(r => r[0] === 'Ahmed El Hait'), jo = F.find(r => r[0] === 'Josefa Ruiz');
-  // octubre hasta el 31: 21 días de lunes a viernes sin el festivo (6 h de noche cada uno); 4 domingos de 8 h; el festivo 8 h (6 de noche)
+  // octubre hasta el 31: 21 días de lunes a viernes sin el festivo (6 h de noche cada uno); 4 domingos trabajados; el festivo 8 h (6 de noche)
   expect(ah[c('Nocturnidad')]).toBe(String(21 * 6));
-  expect(ah[c('Festivo día')]).toBe(String(4 * 8 + 2));
-  expect(ah[c('Festivo noche')]).toBe('6');
+  expect(ah[c('Plus festivo domingo (días)')]).toBe('4');
+  expect(ah[c('Festivo diurno (horas)')]).toBe('2');
+  expect(ah[c('Festivo nocturno (horas)')]).toBe('6');
   expect(ah[c('Extra')]).toBe('2');
   expect(+ah[c('Sustitución')]).toBeGreaterThan(0);
   expect(ah[c('Motivo')]).toContain('Sustituye a Josefa Ruiz (baja)');
@@ -99,13 +101,14 @@ test('Informe semanal en PDF: guarda la semana para Muse (una fila por semana, s
   const b = llamadas.find(x => x[0] === 'variables_semana_guardar')[1];
   expect(b.p_semana).toBe('2026-W43');
   const D = b.p_data;
-  expect(D).toMatchObject({ version: 2, semana: '2026-W43', fechaInicio: '2026-10-19', fechaFin: '2026-10-25', centro: 'CENTRO INVENTADO, S.A.', ds: '0000000001' });
+  expect(D).toMatchObject({ version: 3, semana: '2026-W43', fechaInicio: '2026-10-19', fechaFin: '2026-10-25', centro: 'CENTRO INVENTADO, S.A.', ds: '0000000001' });
   expect(D.generadoEl).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
   const ah = D.personas.find(p => p.nombre === 'Ahmed El Hait'), jo = D.personas.find(p => p.nombre === 'Josefa Ruiz');
-  expect(Object.keys(ah).sort()).toEqual(['ausencias', 'bolsaHoras', 'diasTrabajados', 'extraHoras', 'festivoDiurno', 'fueraPresupuestoHoras', 'horasTrabajadas', 'jornada', 'nocturnidadHoras', 'nombre', 'notas', 'plusTransporteFechas', 'sabadosExtra', 'sustituciones'].sort());
+  expect(Object.keys(ah).sort()).toEqual(['ausencias', 'bolsaHoras', 'diasTrabajados', 'extraHoras', 'festivoDiurno', 'fueraPresupuestoHoras', 'horasTrabajadas', 'jornada', 'nocturnidadHoras', 'nombre', 'notas', 'plusFestivoDomingos', 'plusTransporteFechas', 'sabadosExtra', 'sustituciones'].sort());
   expect(ah.diasTrabajados).toEqual(['2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-25']);
   expect(ah.plusTransporteFechas).toEqual(ah.diasTrabajados);
-  expect(ah.festivoDiurno).toEqual([{ fecha: '2026-10-25', horas: 8 }]);       // domingo
+  expect(ah.plusFestivoDomingos).toEqual(['2026-10-25']);                     // domingo trabajado: plus de domingo…
+  expect(ah.festivoDiurno).toEqual([]);                                         // …y no es festivo del calendario
   expect(ah.nocturnidadHoras).toBe(30);                                        // 6 h de noche × 5 días
   expect(ah.sustituciones).toEqual(['20', '21', '22', '23'].map(d => ({ fecha: '2026-10-' + d, horas: 1, sustituyeA: 'Josefa Ruiz', motivo: 'baja' })));
   expect(typeof ah.bolsaHoras).toBe('number');

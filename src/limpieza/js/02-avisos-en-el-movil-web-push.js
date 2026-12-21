@@ -166,10 +166,10 @@ async function hacerPDF(O,X,desde,hasta,pr){await libPDF();const H=await horasSe
     if(H.fueraL.length){titulo("Horas fuera de presupuesto, extra y por sustitución, con motivo y trabajos");tabla(["Día","Persona","Fuera (h)","Extra a mano (h)","Por sustitución (h)","Motivo","Trabajos hechos ese día"],H.fueraL);}
     else{doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text(pdfTxt("Esta semana no hay horas fuera de presupuesto ni extra a mano."),M,y);y+=8;}}
   if(X.V&&X.V.filas.length){titulo("Variables para nómina (ISS)");
-    doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(...GR);doc.text(pdfTxt([nomCabTxt(X.V),"Festivo = domingos y festivos del calendario. Nocturnidad = horas entre las 22:00 y las 6:00."].filter(Boolean).join("  ·  ")),M,y-1);doc.setTextColor(0);y+=4;
-    tabla(["Persona","Horas","Noct.","Festivo día","Festivo noche","Extra","Fuera ppto.","Sustit.","Motivo","Ausencias","Pluses y otros"],X.V.filas.map(p=>nomFila(p,dec)),
+    doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(...GR);{const nl=doc.splitTextToSize(pdfTxt([nomCabTxt(X.V),NOM_NOTA].filter(Boolean).join("  ·  ")),W-2*M);doc.text(nl,M,y-1);y+=nl.length*3.2+1;}doc.setTextColor(0);y+=3;
+    tabla(["Persona","Horas","Noct.","Plus dom. (días)","Fest. diurno (h)","Fest. noct. (h)","Extra","Fuera ppto.","Sustit.","Motivo","Ausencias","Pluses y otros"],X.V.filas.map(p=>nomFila(p,dec).map(String)),
       {styles:{fontSize:7,cellPadding:1.2,overflow:"linebreak"},headStyles:{fillColor:AZ,textColor:255,fontStyle:"bold",fontSize:6.5},
-       columnStyles:{0:{cellWidth:25},1:{cellWidth:11},2:{cellWidth:11},3:{cellWidth:12},4:{cellWidth:12},5:{cellWidth:10},6:{cellWidth:12},7:{cellWidth:11},8:{cellWidth:30},9:{cellWidth:18},10:{cellWidth:30}}});}
+       columnStyles:{0:{cellWidth:24},1:{cellWidth:10},2:{cellWidth:10},3:{cellWidth:12},4:{cellWidth:12},5:{cellWidth:11},6:{cellWidth:10},7:{cellWidth:11},8:{cellWidth:10},9:{cellWidth:27},10:{cellWidth:17},11:{cellWidth:28}}});}
   titulo("Por día");tabla(["Día","Trabajos","Hechos","Cumplimiento"],Object.keys(X.D).sort().map(f=>{const d=X.D[f];return[fCorta(f),d.t,d.h,(d.t?Math.round(d.h*100/d.t):0)+" %"];}));
   if(Object.keys(X.T).length){titulo("Tareas fijas");tabla(["Tarea","Veces","Hechas","Tiempo estimado","Tiempo medio real"],Object.keys(X.T).sort().map(k=>{const t=X.T[k];return[k,t.n,t.h,t.est?durTxt(t.est):"-",t.nm?durTxt(t.s/t.nm):"-"];}));}
   if(X.noh.length||X.sin.length){titulo("No se pudieron hacer / quedaron sin hacer");tabla(["Día","Trabajo","Quién","Estado","Motivo / nota"],X.noh.concat(X.sin).sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(o=>[fCorta(o.fecha),o.titulo,quienDe(o).join(", "),(EST[o.estado]||[o.estado])[0],o.nota||""]),{columnStyles:{4:{cellWidth:60}}});}
@@ -209,8 +209,8 @@ async function hacerXLSX(O,X,desde,hasta){await libXLSX();const wb=XLSX.utils.bo
   add(ord(O),"Trabajos");add(ord(X.inc),"Incidencias");
   {const RP=problemasRepetidos(O);const ws=XLSX.utils.json_to_sheet(RP.length?RP.map(g=>({"Problema":g.tema,"Veces":g.n,"Dónde":lugTxt(g),"Última vez":g.ult,"Avisado por":Object.keys(g.quien).join(", "),"Avisos":g.ots.map(o=>o.fecha+" "+o.titulo).join(" | ")})):[{"Problema":"Nada repetido"}]);
    ws["!cols"]=[{wch:24},{wch:7},{wch:30},{wch:12},{wch:30},{wch:80}];XLSX.utils.book_append_sheet(wb,ws,"Repetidos");}
-  if(X.V){const ws=XLSX.utils.aoa_to_sheet([[nomCabTxt(X.V)],[],NOM_CAB].concat(X.V.filas.map(p=>nomFila(p,num2))));
-    ws["!cols"]=[28,8,11,10,11,8,12,11,36,24,40].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,"Variables ISS");}
+  if(X.V){const ws=XLSX.utils.aoa_to_sheet([[nomCabTxt(X.V)],[NOM_NOTA],NOM_CAB].concat(X.V.filas.map(p=>nomFila(p,num2))));
+    ws["!cols"]=[28,8,11,14,13,13,8,12,11,36,24,40].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,"Variables ISS");}
   /* con formato (comun/excel-formato.js) */
   return new Blob([await ExcelFormato.escribe(wb,{titulo:"Informe semanal de limpieza",sub:((X.V&&X.V.centro)?X.V.centro+(X.V.ds?"  ·  DS "+X.V.ds:""):"CIE Inyectametal")+"  ·  Semana "+numSemana(desde)+", del "+fDMA(desde)+" al "+fDMA(hasta)})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});}
 function bajar(blob,nombre){
