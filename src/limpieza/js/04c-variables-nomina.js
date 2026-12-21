@@ -28,7 +28,11 @@ function horasNoche(tr){return(tr||[]).reduce((t,r)=>{let a=HM(r[0]),b=HM(r[1]);
 /* ---------- bolsa: cobrar o compensar (21/12/2026) ----------
    dec = lo elegido para un mes ({bolsa:'cobrar'|'compensar'|'repartir', bolsa_cobrar}); saldo = bolsa al final de ese mes.
    Solo cuenta la bolsa positiva. Cobrar o compensar sin cantidad = toda la bolsa positiva; repartir = esas horas a cobrar y
-   el resto a compensar. En el JSON para Muse, con reparto la elección es «cobrar» (se informan solo las horas a cobrar). */
+   el resto a compensar. En el JSON para Muse, con reparto la elección es «cobrar» (se informan solo las horas a cobrar).
+   La elección es MENSUAL: en cada semana del mismo mes salen las mismas cantidades (el total del mes, no se suman).
+   Fechas de las horas a cobrar (para ISS por fecha): se toman de las horas de más más antiguas primero (cada día, lo
+   trabajado por encima de su horario y que no se pagó como extra a mano); un día «compensa horas (bolsa)» gasta también
+   las más antiguas. Si no llegan, el resto sale con fecha null (la app no sabe de qué día es). */
 function bolsaReparto(dec,saldo){const disp=Math.max(0,num2(saldo)),e=dec&&dec.bolsa;
   if(e==="cobrar")return{eleccion:"cobrar",modo:"cobrar",disp,cobrar:disp,compensar:0};
   if(e==="compensar")return{eleccion:"compensar",modo:"compensar",disp,cobrar:0,compensar:disp};
@@ -38,10 +42,16 @@ function bolsaReparto(dec,saldo){const disp=Math.max(0,num2(saldo)),e=dec&&dec.b
 function bolsaTxt(r){if(!r)return"";const h=n=>dec(n)+" h";
   return r.modo==="cobrar"?"Cobrar "+h(r.cobrar):r.modo==="compensar"?"Compensar "+h(r.compensar):r.modo==="repartir"?"Cobrar "+h(r.cobrar)+" · compensar "+h(r.compensar):"Pendiente";}
 function bolsaDecisiones(BD){const D={};(BD||[]).forEach(x=>{if(x&&x.bolsa)D[x.trabajador+"|"+x.mes]=x;});return D;}
+/* gasta «horas» de la cola Q (horas de más por fecha, la más antigua primero) hasta el mes «mes»; devuelve [{fecha, horas}] */
+function bolsaToma(Q,horas,mes){const out=[];let h=num2(horas);
+  while(h>0&&Q.length&&Q[0].fecha.slice(0,7)<=mes){const q=Q[0],t=num2(Math.min(h,q.horas));out.push({fecha:q.fecha,horas:t});q.horas=num2(q.horas-t);h=num2(h-t);if(q.horas<=0)Q.shift();}
+  if(h>0)out.push({fecha:null,horas:h});return out;}
+/* aplica lo elegido en un mes: fechas de las horas a cobrar */
+function bolsaAplica(r,Q,mes){r.fechas=r.cobrar>0&&Q?bolsaToma(Q,r.cobrar,mes):[];return r;}
 /* al ir cerrando las semanas: cuando se pasa a otro mes (y al final) se quita de la bolsa lo que se cobra del mes que acaba */
-function bolsaCobros(DEC,wid){let mes=null;const K={rep:{},
+function bolsaCobros(DEC,wid,Q){let mes=null;const K={rep:{},
   antes(f,saldo){const mm=f.slice(0,7);if(mes&&mes!==mm)saldo=K.fin(saldo);mes=mm;return saldo;},
-  fin(saldo){if(!mes)return saldo;const r=bolsaReparto(DEC[wid+"|"+mes],saldo);K.rep[mes]=r;mes=null;return saldo-r.cobrar;}};return K;}
+  fin(saldo){if(!mes)return saldo;const r=bolsaAplica(bolsaReparto(DEC[wid+"|"+mes],saldo),Q,mes);K.rep[mes]=r;mes=null;return saldo-r.cobrar;}};return K;}
 function plusesTxt(d){if(!d)return"";return NOM_CONC.filter(([k])=>d[k]).map(([k,n])=>(k==="otro"&&d.otro_txt?d.otro_txt:n)+": "+d[k]).concat(d.nota?["Nota: "+d.nota]:[]).join(" · ");}
 async function variablesPeriodo(desde,hasta){
   const meses=[...new Set([desde.slice(0,7),hasta.slice(0,7)])];
@@ -135,5 +145,6 @@ function datosMuse(V){return{version:5,semana:isoSemana(V.desde),fechaInicio:V.d
     nocturnidadHoras:p.conHorario?num2(p.noct+p.fn):null,extraHoras:num2(p.extra),fueraPresupuestoHoras:num2(p.fuera),
     sustituciones:p.susL,bolsaHoras:p.bolsa,
     bolsaEleccion:p.bolsaRep?p.bolsaRep.eleccion:null,bolsaHorasCobrar:p.bolsaRep?p.bolsaRep.cobrar:null,bolsaHorasCompensar:p.bolsaRep?p.bolsaRep.compensar:null,
+    bolsaCobrarFechas:p.bolsaRep?(p.bolsaRep.fechas||[]).map(x=>({fecha:x.fecha,horas:x.horas})):null,
     ausencias:p.ausL,notas:null}))};}
 async function guardarSemanaMuse(V){const D=datosMuse(V);await rpc("variables_semana_guardar",{p_tok:S.tok,p_semana:D.semana,p_data:D});return D.semana;}

@@ -105,7 +105,7 @@ test('Informe semanal en PDF: guarda la semana para Muse (una fila por semana, s
   expect(D).toMatchObject({ version: 5, semana: '2026-W43', fechaInicio: '2026-10-19', fechaFin: '2026-10-25', centro: 'CENTRO INVENTADO, S.A.', ds: '0000000001' });
   expect(D.generadoEl).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
   const ah = D.personas.find(p => p.nombre === 'Ahmed El Hait'), jo = D.personas.find(p => p.nombre === 'Josefa Ruiz');
-  expect(Object.keys(ah).sort()).toEqual(['ausencias', 'bolsaEleccion', 'bolsaHoras', 'bolsaHorasCobrar', 'bolsaHorasCompensar', 'diasTrabajados', 'domingosExtra', 'extraHoras', 'festivoDiurno', 'fueraPresupuestoHoras', 'horasTrabajadas', 'jornada', 'nocturnidadHoras', 'nombre', 'notas', 'plusFestivoDomingos', 'plusTransporteFechas', 'sabadosExtra', 'sustituciones'].sort());
+  expect(Object.keys(ah).sort()).toEqual(['ausencias', 'bolsaEleccion', 'bolsaHoras', 'bolsaHorasCobrar', 'bolsaHorasCompensar', 'bolsaCobrarFechas', 'diasTrabajados', 'domingosExtra', 'extraHoras', 'festivoDiurno', 'fueraPresupuestoHoras', 'horasTrabajadas', 'jornada', 'nocturnidadHoras', 'nombre', 'notas', 'plusFestivoDomingos', 'plusTransporteFechas', 'sabadosExtra', 'sustituciones'].sort());
   expect(ah.diasTrabajados).toEqual(['2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-25']);
   expect(ah.plusTransporteFechas).toEqual(ah.diasTrabajados);
   expect(ah.plusFestivoDomingos).toEqual(['2026-10-25']);                     // domingo trabajado: plus de domingo…
@@ -232,6 +232,10 @@ test('Para Muse: bolsa a cobrar, a compensar, pendiente y repartida; festivo en 
   expect(B(P('Cora Compensar'))).toEqual(['compensar', 0, 8]);
   expect(B(P('Pepe Pendiente'))).toEqual(['pendiente', 0, 0]);
   expect(B(P('Rita Reparto'))).toEqual(['cobrar', 3, 5]);
+  // fechas de las horas a cobrar: las horas de más más antiguas primero
+  expect(P('Rita Reparto').bolsaCobrarFechas).toEqual([{ fecha: '2026-10-24', horas: 3 }]);
+  expect(P('Cobra Cobrar').bolsaCobrarFechas).toEqual([{ fecha: '2026-10-24', horas: 8 }]);
+  expect([P('Cora Compensar').bolsaCobrarFechas, P('Pepe Pendiente').bolsaCobrarFechas, P('Dora Domingo').bolsaCobrarFechas]).toEqual([[], [], null]);
   expect(P('Pepe Pendiente').bolsaHoras).toBe(8);                               // la bolsa de la semana, tal cual
   expect(P('Pepe Pendiente').sabadosExtra).toEqual([{ fecha: '2026-10-24', horas: 8 }]);
   expect(B(P('Dora Domingo'))).toEqual([null, null, null]);                    // jornada parcial: sin bolsa

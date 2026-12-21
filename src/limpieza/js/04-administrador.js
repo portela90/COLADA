@@ -188,7 +188,7 @@ async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);co
       for(let f=ini;f<=lim;f=addDia(f,1)){const d=dd(w,f);Wp+=d.h;fu+=d.fu;sj+=d.sj;if(d.fa==="baja")bj++;else if(d.fa==="vacaciones")vc++;else if(d.fa==="permiso")pm++;else if(d.fa==="compensa")cb++;else if(d.fa==="otro")ot++;else if(d.fa==="formacion")fm++;}
       filas.push([w.nombre,"Parcial",thr==null?"":thr,num2(Wp),num2(Wp),"—","—","—",num2(fu),num2(sj),"—","—","—","—",bj,vc,pm,cb,ot,fm]);return;}
     const c=thr==null?35:thr;let bolsa=0;const M={W:0,nor:0,ew:0,sa:0,fes:0,fu:0,sj:0,dl:0,ini:null,bj:0,vc:0,pm:0,cb:0,ot:0,fm:0};let wk=null;
-    const K=bolsaCobros(DEC,w.id);
+    const Q=[],K=bolsaCobros(DEC,w.id,Q);/* Q: horas de más por fecha (para saber de qué días son las horas que se cobran) */
     const cierra=f=>{bolsa=K.antes(f,bolsa);const cap=c*wk.n/7-wk.exc;const neto=wk.W-wk.paid;const dl=wk.ini<BOLSA_INICIO?0:neto-cap;const antes=bolsa;bolsa+=dl;
       if(f.slice(0,7)===ym){M.W+=wk.W;M.nor+=Math.min(neto,cap);M.ew+=wk.ew;M.sa+=wk.sa;M.fes+=wk.fes;M.fu+=wk.fu;M.dl+=dl;M.bj+=wk.b;M.vc+=wk.v;M.pm+=wk.p;M.cb+=wk.c;M.ot+=wk.o;M.fm+=wk.fm;if(M.ini===null)M.ini=antes;}
       wk=null;};
@@ -198,10 +198,11 @@ async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);co
       if(faltaNoResta(d.fa)||(d.esF&&d.h===0))wk.exc+=d.esp;/* bajas, vacaciones, permisos, formación y festivo sin trabajar no restan; «compensa» sí resta: se paga con la bolsa */
       if(d.fa==="baja")wk.b++;else if(d.fa==="vacaciones")wk.v++;else if(d.fa==="permiso")wk.p++;else if(d.fa==="compensa")wk.c++;else if(d.fa==="otro")wk.o++;else if(d.fa==="formacion")wk.fm++;
       wk.W+=d.h;wk.paid+=d.em;wk.fu+=d.fu;
+      if(f>=BOLSA_INICIO){const ex=num2(d.h-d.em-d.esp);if(ex>0)Q.push({fecha:f,horas:ex});if(d.fa==="compensa"&&d.esp>0)bolsaToma(Q,d.esp,"9999-99");}
       if(d.em>0){if(d.esF||d.dow===0)wk.fes+=d.em;else if(d.dow===6)wk.sa+=d.em;else wk.ew+=d.em;}
       if(d.dow===0)cierra(f);});
     const ini0=M.ini==null?bolsa:M.ini;bolsa=K.fin(bolsa);
-    let rp=K.rep[ym];if(!rp){rp=bolsaReparto(DEC[w.id+"|"+ym],bolsa);bolsa-=rp.cobrar;}/* mes sin ningún domingo cerrado todavía */
+    let rp=K.rep[ym];if(!rp){rp=bolsaAplica(bolsaReparto(DEC[w.id+"|"+ym],bolsa),Q,ym);bolsa-=rp.cobrar;}/* mes sin ningún domingo cerrado todavía */
     B[w.id]={ini:ini0,dl:M.dl,cobro:rp.cobrar,rep:rp,fin:bolsa};
     filas.push([w.nombre,"Completa",c,num2(M.W),num2(M.nor),num2(M.ew),num2(M.sa),num2(M.fes),num2(M.fu),num2(M.sj),num2(ini0),num2(M.dl),num2(rp.cobrar),num2(bolsa),M.bj,M.vc,M.pm,M.cb,M.ot,M.fm]);});
   return{ym,ini,fin,lim,W,SU,FES,RH,dd,addDia,filas,B};}
