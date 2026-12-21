@@ -5,7 +5,8 @@
 --    Se crea como BORRADOR y solo llega a los operarios cuando el jefe (admin) pulsa «Enviar» en la app.
 --  · comunicado_dest: una fila por persona al enviarlo: si tenía notificaciones, cuándo lo leyó, confirmó y respondió.
 --  · Recordatorio: otro comunicado (borrador) que apunta al original; al enviarlo solo avisa a los que no han contestado.
---  · Muse (asistente externo) solo puede PREPARAR borradores y LEER estados con una clave propia (funciones muse_*).
+--  · Muse (asistente externo) solo puede PREPARAR borradores y LEER estados con una clave propia (funciones muse_*),
+--    en p_clave o en la cabecera «x-muse-key».
 --    No puede enviar nada a los operarios ni tocar horas, trabajadores ni ninguna otra tabla.
 --  · Historial: nada se borra; los borradores se descartan y los enviados se archivan o caducan.
 -- No se toca ni se borra nada de lo que hay. Las notificaciones usan push_subs y _avisar (la función «avisos» no cambia).
@@ -270,20 +271,23 @@ begin t := _yo(p_tok);
 end $$;
 
 -- ---------- Muse: solo con su clave, solo comunicados, nunca envía ----------
+-- la clave llega en p_clave o en la cabecera «x-muse-key» de la llamada (PostgREST deja las cabeceras en request.headers)
 create or replace function public._muse(p_clave text) returns void
 language plpgsql security definer set search_path to 'public' as $$
-declare h text := (select v from app_config where k = 'muse_clave');
+declare h text := (select v from app_config where k = 'muse_clave'); c text := nullif(trim(coalesce(p_clave, '')), '');
 begin
-  if h is null or coalesce(p_clave, '') = '' or encode(sha256(convert_to(p_clave, 'UTF8')), 'hex') <> h then raise exception 'CLAVE'; end if;
+  if c is null then begin c := nullif(trim(coalesce(current_setting('request.headers', true)::json->>'x-muse-key', '')), ''); exception when others then c := null; end; end if;
+  if h is null or c is null or encode(sha256(convert_to(c, 'UTF8')), 'hex') <> h then raise exception 'CLAVE'; end if;
   perform set_config('app.quien', '', true);
 end $$;
 
 -- a quién: {"todos":true} | {"equipo":"Semana"|"Finde","turno":"…"} | {"personas":["Nombre Apellido" o id…]}
-create or replace function public.muse_comunicado_preparar(p_clave text, p jsonb) returns jsonb
+create or replace function public.muse_comunicado_preparar(p_clave text default null, p jsonb default null) returns jsonb
 language plpgsql security definer set search_path to 'public' as $$
 declare d jsonb := p->'destino'; ids jsonb := '[]'; x text; w uuid; n int; nid uuid; c comunicados;
 begin
   perform _muse(p_clave);
+  if p is null or jsonb_typeof(p) <> 'object' then raise exception 'FALTAN_DATOS'; end if;
   if (select count(*) from comunicados where origen = 'muse' and creado > now() - interval '1 day') >= 30 then raise exception 'DEMASIADOS'; end if;
   if d ? 'personas' and jsonb_typeof(d->'personas') = 'array' then
     for x in select jsonb_array_elements_text(d->'personas') loop
@@ -300,7 +304,7 @@ begin
   return _com_detalle(c);
 end $$;
 
-create or replace function public.muse_recordatorio_preparar(p_clave text, p_id uuid, p_texto text default null) returns jsonb
+create or replace function public.muse_recordatorio_preparar(p_clave text default null, p_id uuid default null, p_texto text default null) returns jsonb
 language plpgsql security definer set search_path to 'public' as $$
 declare nid uuid; c comunicados;
 begin
@@ -313,7 +317,7 @@ begin
 end $$;
 
 -- leer: borradores y comunicados de los últimos p_dias días (máx. 120), con cada persona
-create or replace function public.muse_comunicados(p_clave text, p_dias int default 30) returns jsonb
+create or replace function public.muse_comunicados(p_clave text default null, p_dias int default 30) returns jsonb
 language plpgsql security definer set search_path to 'public' as $$
 begin
   perform _muse(p_clave);
@@ -322,7 +326,7 @@ begin
 end $$;
 
 -- Muse puede retirar un borrador que preparó él (nunca uno enviado)
-create or replace function public.muse_borrador_descartar(p_clave text, p_id uuid) returns void
+create or replace function public.muse_borrador_descartar(p_clave text default null, p_id uuid default null) returns void
 language plpgsql security definer set search_path to 'public' as $$
 begin
   perform _muse(p_clave);
