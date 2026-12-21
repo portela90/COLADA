@@ -161,13 +161,17 @@ async function horasDetalleCSV(mes){const[y,m]=mes.slice(0,7).split("-").map(Num
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
 /* Excel mensual. Jornada completa: bolsa de horas. Cada semana (lunes a domingo) se compara lo trabajado, menos lo pagado como extra a mano,
    con sus 35 h (menos las bajas, vacaciones, permisos y formación de ese periodo). Lo que sobra va a la bolsa y lo que falta resta. Saldo inicial 0 el 5/10/2026.
-   Una semana se cuenta en el mes de su domingo. Jornada parcial: de momento sin bolsa ni extras. */
+   Una semana se cuenta en el mes de su domingo. Jornada parcial: de momento sin bolsa ni extras.
+   21/12/2026: la bolsa positiva se cobra o se compensa con días (elección del mes en «Variables para nómina»); lo que se
+   cobra se resta de la bolsa al acabar ese mes, para que no se pueda compensar después (ver bolsaReparto en 04c). */
 const BOLSA_DESDE="2026-10-01";/* desde aquí se cuentan las horas extra */
 const BOLSA_INICIO="2026-10-05";/* la bolsa empieza el lunes con saldo 0; la semana de transición no resta */
 /* datosMes: los cálculos del mes (los usan el Excel de horas y el informe mensual para el jefe, para que den lo mismo) */
 async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);const ym=y+"-"+String(m).padStart(2,"0");
   const nd=new Date(y,m,0).getDate();const ini=ym+"-01",fin=ym+"-"+String(nd).padStart(2,"0");
-  const[W,R,FE,SU]=await Promise.all([trabajadores(true),rpc("horas_rango",{p_tok:S.tok,p_desde:ini<BOLSA_DESDE?ini:BOLSA_DESDE,p_hasta:fin}),rpc("festivos_listar",{p_tok:S.tok}),sustRango(ini<BOLSA_DESDE?ini:BOLSA_DESDE,fin)]);
+  const[W,R,FE,SU,BD]=await Promise.all([trabajadores(true),rpc("horas_rango",{p_tok:S.tok,p_desde:ini<BOLSA_DESDE?ini:BOLSA_DESDE,p_hasta:fin}),rpc("festivos_listar",{p_tok:S.tok}),sustRango(ini<BOLSA_DESDE?ini:BOLSA_DESDE,fin),
+    rpc("var_nomina_bolsas",{p_tok:S.tok}).catch(()=>[])]);
+  const DEC=bolsaDecisiones(BD);
   const FES=new Set(FE.map(x=>x.fecha));const RH={};R.forEach(x=>RH[x.trabajador+"|"+x.fecha]=x);
   const addDia=(f,n)=>{const d=new Date(f+"T12:00:00");d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
   const dd=(w,f)=>{const x=RH[w.id+"|"+f];const esF=FES.has(f);const own=horasTramos((w.horario||{})[diaClave(f)]||[]);const su=sustDe(SU,W,w.id,f);
@@ -177,14 +181,15 @@ async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);co
   const lim=fin<hoyISO()?fin:hoyISO();/* solo días ya pasados: no se cuentan los que faltan por llegar */
   const diasDesde=[];for(let f=BOLSA_DESDE;f<=lim;f=addDia(f,1))diasDesde.push(f);
   const B={};/* bolsa de cada persona de jornada completa: {ini, dl, fin} */
-  const filas=[["Nombre","Jornada","Horas de contrato","Horas trabajadas","Horas normales","Extra a mano entre semana","Extra a mano sábado","Extra a mano festivo y domingo","Fuera de presupuesto (h)","Horas por sustitución (justificadas)","Bolsa al inicio del mes (h)","Variación de la bolsa (h)","Bolsa al final del mes (h)","Días de baja","Días de vacaciones","Días de permiso","Días compensando bolsa","Días de otra falta","Días de formación"]];
+  const filas=[["Nombre","Jornada","Horas de contrato","Horas trabajadas","Horas normales","Extra a mano entre semana","Extra a mano sábado","Extra a mano festivo y domingo","Fuera de presupuesto (h)","Horas por sustitución (justificadas)","Bolsa al inicio del mes (h)","Variación de la bolsa (h)","Cobrada de la bolsa (h)","Bolsa al final del mes (h)","Días de baja","Días de vacaciones","Días de permiso","Días compensando bolsa","Días de otra falta","Días de formación"]];
   W.filter(w=>w.activo&&w.rol!=="admin"&&w.jornada!=="externo").sort((a,b)=>a.nombre.localeCompare(b.nombre,"es")).forEach(w=>{
     const thr=w.horas_contrato!=null&&w.horas_contrato!==""?+w.horas_contrato:null;
     if(w.jornada!=="completa"){let Wp=0,fu=0,sj=0,bj=0,vc=0,pm=0,cb=0,ot=0,fm=0;
       for(let f=ini;f<=lim;f=addDia(f,1)){const d=dd(w,f);Wp+=d.h;fu+=d.fu;sj+=d.sj;if(d.fa==="baja")bj++;else if(d.fa==="vacaciones")vc++;else if(d.fa==="permiso")pm++;else if(d.fa==="compensa")cb++;else if(d.fa==="otro")ot++;else if(d.fa==="formacion")fm++;}
-      filas.push([w.nombre,"Parcial",thr==null?"":thr,num2(Wp),num2(Wp),"—","—","—",num2(fu),num2(sj),"—","—","—",bj,vc,pm,cb,ot,fm]);return;}
+      filas.push([w.nombre,"Parcial",thr==null?"":thr,num2(Wp),num2(Wp),"—","—","—",num2(fu),num2(sj),"—","—","—","—",bj,vc,pm,cb,ot,fm]);return;}
     const c=thr==null?35:thr;let bolsa=0;const M={W:0,nor:0,ew:0,sa:0,fes:0,fu:0,sj:0,dl:0,ini:null,bj:0,vc:0,pm:0,cb:0,ot:0,fm:0};let wk=null;
-    const cierra=f=>{const cap=c*wk.n/7-wk.exc;const neto=wk.W-wk.paid;const dl=wk.ini<BOLSA_INICIO?0:neto-cap;const antes=bolsa;bolsa+=dl;
+    const K=bolsaCobros(DEC,w.id);
+    const cierra=f=>{bolsa=K.antes(f,bolsa);const cap=c*wk.n/7-wk.exc;const neto=wk.W-wk.paid;const dl=wk.ini<BOLSA_INICIO?0:neto-cap;const antes=bolsa;bolsa+=dl;
       if(f.slice(0,7)===ym){M.W+=wk.W;M.nor+=Math.min(neto,cap);M.ew+=wk.ew;M.sa+=wk.sa;M.fes+=wk.fes;M.fu+=wk.fu;M.dl+=dl;M.bj+=wk.b;M.vc+=wk.v;M.pm+=wk.p;M.cb+=wk.c;M.ot+=wk.o;M.fm+=wk.fm;if(M.ini===null)M.ini=antes;}
       wk=null;};
     for(let f=ini;f<=lim;f=addDia(f,1))M.sj+=dd(w,f).sj;/* las de sustitución se cuentan por día del mes (en la bolsa ya van dentro de lo trabajado) */
@@ -195,8 +200,10 @@ async function datosMes(mes){const[y,m]=mes.slice(0,7).split("-").map(Number);co
       wk.W+=d.h;wk.paid+=d.em;wk.fu+=d.fu;
       if(d.em>0){if(d.esF||d.dow===0)wk.fes+=d.em;else if(d.dow===6)wk.sa+=d.em;else wk.ew+=d.em;}
       if(d.dow===0)cierra(f);});
-    B[w.id]={ini:M.ini==null?bolsa:M.ini,dl:M.dl,fin:bolsa};
-    filas.push([w.nombre,"Completa",c,num2(M.W),num2(M.nor),num2(M.ew),num2(M.sa),num2(M.fes),num2(M.fu),num2(M.sj),num2(M.ini==null?bolsa:M.ini),num2(M.dl),num2(bolsa),M.bj,M.vc,M.pm,M.cb,M.ot,M.fm]);});
+    const ini0=M.ini==null?bolsa:M.ini;bolsa=K.fin(bolsa);
+    let rp=K.rep[ym];if(!rp){rp=bolsaReparto(DEC[w.id+"|"+ym],bolsa);bolsa-=rp.cobrar;}/* mes sin ningún domingo cerrado todavía */
+    B[w.id]={ini:ini0,dl:M.dl,cobro:rp.cobrar,rep:rp,fin:bolsa};
+    filas.push([w.nombre,"Completa",c,num2(M.W),num2(M.nor),num2(M.ew),num2(M.sa),num2(M.fes),num2(M.fu),num2(M.sj),num2(ini0),num2(M.dl),num2(rp.cobrar),num2(bolsa),M.bj,M.vc,M.pm,M.cb,M.ot,M.fm]);});
   return{ym,ini,fin,lim,W,SU,FES,RH,dd,addDia,filas,B};}
 async function horasMesExcel(mes){let D;try{D=await datosMes(mes);}catch(e){toast(e.message);return;}const{filas,ym}=D;
   /* 30/11/2026: antes era un CSV (texto sin formato); ahora un Excel con formato (comun/excel-formato.js) */
@@ -291,7 +298,7 @@ async function vResumen(v){S.rs=S.rs||7;const des=sumaD(hoyISO(),-(S.rs-1)),has=
     box.appendChild(el("div",{class:"card"},[el("div",{class:"hd"},el("h2",{text:"Por persona"})),el("table",null,[el("thead",null,el("tr",null,["Persona","Hechos","No hechos","NO-OK","Tiempo medio",""].map(h=>el("th",{text:h})))),
       el("tbody",null,Object.keys(P).sort().map(n=>{const p=P[n];return el("tr",null,[el("td",{text:n}),el("td",{text:p.h+"/"+p.t}),el("td",{text:String(p.no)}),el("td",{text:String(p.mal)}),el("td",{text:p.nm?durTxt(p.min/p.nm):"—"}),el("td",{style:"width:22%"},el("div",{class:"bar"},el("i",{style:"width:"+(p.t?Math.round(p.h*100/p.t):0)+"%"})))]);}))])]));
     box.appendChild(el("div",{class:"card"},[el("div",{class:"hd"},el("h2",{text:"Horas del mes"})),el("p",{class:"hint",text:"Horas normales, extras (entre semana, sábado y domingo) y fuera de presupuesto de cada persona. Se descarga un archivo para abrir con Excel."}),el("button",{class:"btn",text:"Descargar horas del mes",onclick:()=>horasMesExcel(has)}),el("button",{class:"btn sec",text:"Detalle para justificar",onclick:()=>horasDetalleCSV(has)})]));
-    box.appendChild(el("div",{class:"card",id:"cardNomina"},[el("div",{class:"hd"},el("h2",{text:"Variables para nómina (ISS)"})),el("p",{class:"hint",text:"Por persona: horas, nocturnidad, plus festivo domingo (días, domingos de su horario), extra de sábado y de domingo (fin de semana fuera de su horario), festivo diurno y nocturno (horas en festivos del calendario), extra, fuera de presupuesto, sustitución con motivo, ausencias y pluses."}),
+    box.appendChild(el("div",{class:"card",id:"cardNomina"},[el("div",{class:"hd"},el("h2",{text:"Variables para nómina (ISS)"})),el("p",{class:"hint",text:"Por persona: horas, nocturnidad, plus festivo domingo (días, domingos de su horario), extra de sábado y de domingo (fin de semana fuera de su horario), festivo diurno y nocturno (horas en festivos del calendario), extra, bolsa (cobrar, compensar o pendiente), fuera de presupuesto, sustitución con motivo, ausencias y pluses."}),
       el("button",{class:"btn",text:"Descargar variables del mes",onclick:()=>variablesMesExcel(has)}),el("button",{class:"btn sec",text:"Pluses y otros conceptos del mes…",onclick:()=>formVariables(has)})]));
     const TT={};O.filter(o=>o.estado==="hecha"&&o.minutos!=null&&!o.tiempo_auto).forEach(o=>{const t=TT[o.titulo]=TT[o.titulo]||{n:0,s:0,mn:1e9,mx:0,est:null};if(o.minutos_est)t.est=o.minutos_est;t.n++;t.s+=o.minutos;t.mn=Math.min(t.mn,o.minutos);t.mx=Math.max(t.mx,o.minutos);});
     box.appendChild(el("div",{class:"card"},[el("div",{class:"hd"},el("h2",{text:"Cuánto tarda cada trabajo"})),Object.keys(TT).length?el("table",null,[el("thead",null,el("tr",null,["Trabajo","Estimado","Media real","Veces","Mín – Máx"].map(h=>el("th",{text:h})))),

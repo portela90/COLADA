@@ -83,7 +83,7 @@ function frasesPersona(p,I){const T=p.T,F=[];
   const mis=I.A.filter(a=>a.nombre===p.w.nombre);
   if(mis.length)F.push("Ausencias: "+mis.map(a=>a.mot.toLowerCase()+" "+(a.de===a.ha?"el "+fDM(a.de):"del "+fDM(a.de)+" al "+fDM(a.ha))+(a.nota?" ("+a.nota+")":"")+(a.cub?", le cubrió "+a.cub:a.de_d==="Faltas y sustituciones"?", nadie le cubrió":"")).join("; ")+".");
   else F.push("No tuvo ninguna ausencia.");
-  if(p.B)F.push("Bolsa de horas: empezó el mes con "+hTxt(p.B.ini)+", "+(p.B.dl>=0?"suma ":"resta ")+hTxt(Math.abs(p.B.dl))+" y queda en "+hTxt(p.B.fin)+" (se cierra cada domingo).");
+  if(p.B)F.push("Bolsa de horas: empezó el mes con "+hTxt(p.B.ini)+", "+(p.B.dl>=0?"suma ":"resta ")+hTxt(Math.abs(p.B.dl))+(p.B.cobro>0?", se cobran "+hTxt(p.B.cobro):"")+" y queda en "+hTxt(p.B.fin)+" (se cierra cada domingo).");
   return F;}
 
 async function pdfMes(I,pr){await libPDF();const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:"mm",format:"a4"});const W=210,M=12;let y=0;

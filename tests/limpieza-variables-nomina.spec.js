@@ -12,7 +12,7 @@ const { R } = require('./mocks/limpieza');
 const { filasExcel, desbordes } = require('./util');
 
 const guarda = {};
-const CLAVES = ['trabajadores_admin', 'sust_rango', 'horas_rango', 'ots_rango', 'festivos_listar', 'var_nomina_mes', 'var_nomina_guardar'];
+const CLAVES = ['trabajadores_admin', 'sust_rango', 'horas_rango', 'ots_rango', 'festivos_listar', 'var_nomina_mes', 'var_nomina_guardar', 'var_nomina_bolsas'];
 test.beforeEach(() => { CLAVES.forEach(k => { guarda[k] = R[k]; }); });
 test.afterEach(() => { CLAVES.forEach(k => { R[k] = guarda[k]; }); });
 
@@ -102,10 +102,10 @@ test('Informe semanal en PDF: guarda la semana para Muse (una fila por semana, s
   const b = llamadas.find(x => x[0] === 'variables_semana_guardar')[1];
   expect(b.p_semana).toBe('2026-W43');
   const D = b.p_data;
-  expect(D).toMatchObject({ version: 4, semana: '2026-W43', fechaInicio: '2026-10-19', fechaFin: '2026-10-25', centro: 'CENTRO INVENTADO, S.A.', ds: '0000000001' });
+  expect(D).toMatchObject({ version: 5, semana: '2026-W43', fechaInicio: '2026-10-19', fechaFin: '2026-10-25', centro: 'CENTRO INVENTADO, S.A.', ds: '0000000001' });
   expect(D.generadoEl).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
   const ah = D.personas.find(p => p.nombre === 'Ahmed El Hait'), jo = D.personas.find(p => p.nombre === 'Josefa Ruiz');
-  expect(Object.keys(ah).sort()).toEqual(['ausencias', 'bolsaHoras', 'diasTrabajados', 'domingosExtra', 'extraHoras', 'festivoDiurno', 'fueraPresupuestoHoras', 'horasTrabajadas', 'jornada', 'nocturnidadHoras', 'nombre', 'notas', 'plusFestivoDomingos', 'plusTransporteFechas', 'sabadosExtra', 'sustituciones'].sort());
+  expect(Object.keys(ah).sort()).toEqual(['ausencias', 'bolsaEleccion', 'bolsaHoras', 'bolsaHorasCobrar', 'bolsaHorasCompensar', 'diasTrabajados', 'domingosExtra', 'extraHoras', 'festivoDiurno', 'fueraPresupuestoHoras', 'horasTrabajadas', 'jornada', 'nocturnidadHoras', 'nombre', 'notas', 'plusFestivoDomingos', 'plusTransporteFechas', 'sabadosExtra', 'sustituciones'].sort());
   expect(ah.diasTrabajados).toEqual(['2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-25']);
   expect(ah.plusTransporteFechas).toEqual(ah.diasTrabajados);
   expect(ah.plusFestivoDomingos).toEqual(['2026-10-25']);                     // domingo trabajado: plus de domingo…
@@ -149,7 +149,7 @@ test('Para Muse: plus festivo domingo solo en domingos de su horario; fin de sem
   await page.locator('#informe').getByRole('button', { name: 'Solo PDF' }).click();
   await expect.poll(() => llamadas.filter(x => x[0] === 'variables_semana_guardar').length, { timeout: 10000 }).toBe(1);
   const D = llamadas.find(x => x[0] === 'variables_semana_guardar')[1].p_data;
-  expect(D.version).toBe(4);
+  expect(D.version).toBe(5);
   const P = n => D.personas.find(p => p.nombre === n);
   const lu = P('Luisa Findesemana'), pe = P('Pedro Entresemana'), sa = P('Sara Entresemana'), hu = P('Hugo Festivo'), no = P('Nora Normal');
   // turno de fin de semana: su jornada normal; el domingo, 1 día de plus
@@ -181,7 +181,7 @@ test('Excel del mes: columnas «Plus festivo domingo (días)», «Extra sábado 
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#cardNomina').getByRole('button', { name: 'Descargar variables del mes' }).click()]);
   const X = filasExcel(fs.readFileSync(await dl.path())), F = X[X._hojas[0]];
   const cab = F.find(r => r[0] === 'Persona'), c = t => cab.indexOf(t), fila = n => F.find(r => r[0] === n);
-  expect(cab).toEqual(['Persona', 'Horas', 'Nocturnidad', 'Plus festivo domingo (días)', 'Festivo diurno (horas)', 'Festivo nocturno (horas)', 'Extra', 'Extra sábado (horas)', 'Extra domingo (horas)', 'Fuera de presupuesto', 'Sustitución', 'Motivo', 'Ausencias', 'Pluses y otros conceptos']);
+  expect(cab).toEqual(['Persona', 'Horas', 'Nocturnidad', 'Plus festivo domingo (días)', 'Festivo diurno (horas)', 'Festivo nocturno (horas)', 'Extra', 'Extra sábado (horas)', 'Extra domingo (horas)', 'Fuera de presupuesto', 'Sustitución', 'Motivo', 'Bolsa: elección', 'Bolsa a cobrar (horas)', 'Bolsa a compensar (horas)', 'Ausencias', 'Pluses y otros conceptos']);
   const v = (n, col) => fila(n)[c(col)];
   expect(v('Luisa Findesemana', 'Plus festivo domingo (días)')).toBe('4');      // 4, 11, 18 y 25 de octubre: días, nunca horas
   expect(v('Luisa Findesemana', 'Extra domingo (horas)')).toBe('0');
@@ -192,5 +192,107 @@ test('Excel del mes: columnas «Plus festivo domingo (días)», «Extra sábado 
   expect(v('Sara Entresemana', 'Plus festivo domingo (días)')).toBe('0');
   expect(v('Hugo Festivo', 'Festivo diurno (horas)')).toBe('8');
   expect(v('Nora Normal', 'Festivo diurno (horas)')).toBe('0');
+  expect(err).toEqual([]);
+});
+
+// Bolsa de horas y festivos en fin de semana. Personas inventadas, jornada completa de 40 h (8 h de lunes a viernes).
+// Todas trabajan además el sábado 24/10 (fuera de su horario): +8 h en la bolsa al cerrar el domingo 25/10.
+//  · Cobra Cobrar: elige cobrar · Cora Compensar: compensar · Pepe Pendiente: nada (pendiente) · Rita Reparto: 3 h a cobrar.
+//  · Dora Domingo: turno de fin de semana; el domingo 25/10 es festivo del calendario inventado y lo trabaja.
+//  · Fede Fuera: de lunes a viernes; viene el domingo 25/10 (festivo) 6 h.
+//  · Prueba Encargado: ficha de pruebas, activa, que no sale en las variables.
+const prepBolsa = () => {
+  const lv = [['08:00', '16:00']], fd = [['06:00', '14:00']], sem = { lunes: lv, martes: lv, miercoles: lv, jueves: lv, viernes: lv, sabado: [], domingo: [] };
+  const per = (id, nombre, jornada, horario) => ({ id, nombre, rol: 'operario', jornada, activo: true, horario, horas_contrato: jornada === 'completa' ? 40 : 16 });
+  R.trabajadores_admin = guarda.trabajadores_admin.filter(w => w.rol === 'admin').concat([
+    per('b1', 'Cobra Cobrar', 'completa', sem), per('b2', 'Cora Compensar', 'completa', sem), per('b3', 'Pepe Pendiente', 'completa', sem),
+    per('b4', 'Rita Reparto', 'completa', sem), per('d1', 'Dora Domingo', 'parcial', { lunes: [], martes: [], miercoles: [], jueves: [], viernes: [], sabado: fd, domingo: fd }),
+    per('e1', 'Fede Fuera', 'completa', sem), per('x9', 'Prueba Encargado', 'completa', sem)]);
+  R.festivos_listar = [{ fecha: '2026-10-25', nombre: 'Fiesta inventada en domingo' }];
+  const hd = (trabajador, fecha, trabajadas) => ({ fecha, trabajador, trabajadas, fuera: 0, extra_mano: null, falta: null, nota: null, banco: null });
+  R.horas_rango = ['b1', 'b2', 'b3', 'b4'].map(id => hd(id, '2026-10-24', 8)).concat([hd('d1', '2026-10-25', 8), hd('e1', '2026-10-25', 6)]);
+  R.sust_rango = [];
+  R.ots_rango = [{ id: 'q8', fecha: '2026-10-20', titulo: 'Pasillo inventado', estado: 'hecha', origen: 'fija', hecho_por_n: 'Pepe Pendiente', nombres: ['Pepe Pendiente'], asignados: ['b3'], minutos: 30, borrado: false }];
+  R.var_nomina_mes = { ds: '0000000001', centro: 'CENTRO INVENTADO, S.A.', excluir: ['x9'], filas: [] };
+  R.var_nomina_bolsas = [{ mes: '2026-10', trabajador: 'b1', bolsa: 'cobrar', bolsa_cobrar: null }, { mes: '2026-10', trabajador: 'b2', bolsa: 'compensar', bolsa_cobrar: null },
+    { mes: '2026-10', trabajador: 'b4', bolsa: 'repartir', bolsa_cobrar: 3 }];
+};
+
+test('Para Muse: bolsa a cobrar, a compensar, pendiente y repartida; festivo en domingo = solo festivo diurno; sin la ficha de pruebas', async ({ page }) => {
+  prepBolsa();
+  await page.addInitScript(() => { window.open = () => ({}); });
+  const { llamadas } = await abre(page, ADMIN, '?ir=resumen');
+  await page.locator('#informe').getByRole('button', { name: 'Solo PDF' }).click();
+  await expect.poll(() => llamadas.filter(x => x[0] === 'variables_semana_guardar').length, { timeout: 10000 }).toBe(1);
+  const D = llamadas.find(x => x[0] === 'variables_semana_guardar')[1].p_data;
+  expect(D.version).toBe(5);
+  const P = n => D.personas.find(p => p.nombre === n), B = p => [p.bolsaEleccion, p.bolsaHorasCobrar, p.bolsaHorasCompensar];
+  expect(P('Prueba Encargado')).toBeUndefined();
+  expect(B(P('Cobra Cobrar'))).toEqual(['cobrar', 8, 0]);
+  expect(B(P('Cora Compensar'))).toEqual(['compensar', 0, 8]);
+  expect(B(P('Pepe Pendiente'))).toEqual(['pendiente', 0, 0]);
+  expect(B(P('Rita Reparto'))).toEqual(['cobrar', 3, 5]);
+  expect(P('Pepe Pendiente').bolsaHoras).toBe(8);                               // la bolsa de la semana, tal cual
+  expect(P('Pepe Pendiente').sabadosExtra).toEqual([{ fecha: '2026-10-24', horas: 8 }]);
+  expect(B(P('Dora Domingo'))).toEqual([null, null, null]);                    // jornada parcial: sin bolsa
+  // domingo de su turno que es festivo del calendario: solo festivo diurno
+  const dora = P('Dora Domingo');
+  expect(dora.festivoDiurno).toEqual([{ fecha: '2026-10-25', horas: 8 }]);
+  expect(dora.plusFestivoDomingos).toEqual([]);
+  expect(dora.diasTrabajados).toContain('2026-10-25');
+  expect(dora.plusTransporteFechas).toEqual(dora.diasTrabajados);
+  // domingo fuera de horario que es festivo: solo festivo diurno, no extra de domingo
+  const fede = P('Fede Fuera');
+  expect(fede.festivoDiurno).toEqual([{ fecha: '2026-10-25', horas: 6 }]);
+  expect([fede.domingosExtra, fede.plusFestivoDomingos]).toEqual([[], []]);
+  expect(fede.diasTrabajados).toContain('2026-10-25');
+});
+
+test('Horas del mes: lo que se cobra de la bolsa ya no queda en la bolsa (no se puede cobrar y compensar la misma hora)', async ({ page }) => {
+  prepBolsa();
+  const { err } = await abre(page, ADMIN, '?ir=resumen');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar horas del mes' }).click()]);
+  const X = filasExcel(fs.readFileSync(await dl.path())), F = X[X._hojas[0]];
+  const cab = F.find(r => r[0] === 'Nombre'), v = (n, col) => F.find(r => r[0] === n)[cab.indexOf(col)];
+  expect(v('Cobra Cobrar', 'Cobrada de la bolsa (h)')).toBe('8');
+  expect(v('Cobra Cobrar', 'Bolsa al final del mes (h)')).toBe('0');
+  expect(v('Rita Reparto', 'Cobrada de la bolsa (h)')).toBe('3');
+  expect(v('Rita Reparto', 'Bolsa al final del mes (h)')).toBe('5');
+  expect(v('Cora Compensar', 'Bolsa al final del mes (h)')).toBe('8');
+  expect(v('Pepe Pendiente', 'Bolsa al final del mes (h)')).toBe('8');
+  expect(err).toEqual([]);
+});
+
+test('Variables del mes: columnas de la bolsa en el Excel y selector «Bolsa» en los pluses del mes', async ({ page }) => {
+  prepBolsa();
+  await page.setViewportSize({ width: 390, height: 800 });
+  const { err, llamadas } = await abre(page, ADMIN, '?ir=resumen');
+  const card = page.locator('#cardNomina');
+  const [dl] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Descargar variables del mes' }).click()]);
+  const X = filasExcel(fs.readFileSync(await dl.path())), F = X[X._hojas[0]];
+  const cab = F.find(r => r[0] === 'Persona'), v = (n, col) => F.find(r => r[0] === n)[cab.indexOf(col)];
+  expect(F.find(r => r[0] === 'Prueba Encargado')).toBeUndefined();
+  expect(v('Cobra Cobrar', 'Bolsa: elección')).toBe('Cobrar 8 h');
+  expect(v('Cora Compensar', 'Bolsa: elección')).toBe('Compensar 8 h');
+  expect(v('Pepe Pendiente', 'Bolsa: elección')).toBe('Pendiente');
+  expect(v('Rita Reparto', 'Bolsa: elección')).toBe('Cobrar 3 h · compensar 5 h');
+  expect([v('Rita Reparto', 'Bolsa a cobrar (horas)'), v('Rita Reparto', 'Bolsa a compensar (horas)')]).toEqual(['3', '5']);
+  expect(v('Dora Domingo', 'Plus festivo domingo (días)')).toBe('3');           // 4, 11 y 18 de octubre (el 25 es festivo)
+  expect(v('Dora Domingo', 'Festivo diurno (horas)')).toBe('8');
+  // selector de la bolsa: Pepe reparte 2,5 h a cobrar
+  await card.getByRole('button', { name: 'Pluses y otros conceptos del mes…' }).click();
+  const d = page.locator('.dlg').last();
+  await expect(d.locator('.nom-per', { hasText: 'Prueba Encargado' })).toHaveCount(0);
+  await expect(d.locator('.nom-per', { hasText: 'Rita Reparto' })).toContainText('Bolsa: Cobrar 3 h · compensar 5 h');
+  await d.locator('.nom-per', { hasText: 'Pepe Pendiente' }).click();
+  const d2 = page.locator('.dlg').last();
+  await expect(d2).toContainText('Bolsa positiva a final de mes: 8 h');
+  await d2.getByRole('combobox').last().selectOption('repartir');
+  await d2.getByRole('textbox', { name: 'Horas a cobrar' }).fill('2,5');
+  expect(await desbordes(page)).toEqual([]);
+  await d2.getByRole('button', { name: 'Guardar' }).click(); await page.waitForTimeout(400);
+  const ll = llamadas.filter(x => x[0] === 'var_nomina_guardar').map(x => x[1]);
+  expect(ll.length).toBe(1);
+  expect(ll[0]).toMatchObject({ p_mes: '2026-10', p_trab: 'b3', p_datos: { bolsa: 'repartir', bolsa_cobrar: '2,5' } });
   expect(err).toEqual([]);
 });

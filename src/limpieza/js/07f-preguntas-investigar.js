@@ -123,9 +123,10 @@ const INV_CACHE={};
 async function invCarga(d0,d1){const A=invAnterior(d0,d1),k=A.d0+"|"+d1;if(INV_CACHE[k])return INV_CACHE[k];
   /* horas desde que se empezaron a contar (para la bolsa) o desde el periodo anterior, lo que sea antes */
   const dH=A.d0<BOLSA_DESDE?A.d0:BOLSA_DESDE;
-  const [O,W,R,FE,SU,EL,RH,SUH]=await Promise.all([rpc("ots_rango",{p_tok:S.tok,p_desde:A.d0,p_hasta:d1}),trabajadores(true),rpc("horas_rango",{p_tok:S.tok,p_desde:d0,p_hasta:d1}),
-    rpc("festivos_listar",{p_tok:S.tok}),sustRango(d0,d1),rpc("elementos",{p_tok:S.tok}).catch(()=>[]),rpc("horas_rango",{p_tok:S.tok,p_desde:dH,p_hasta:d1}).catch(()=>[]),sustRango(dH,d1)]);
-  return INV_CACHE[k]={O:O.filter(o=>!o.borrado),W,R,FE,SU,EL:EL||[],A,RH:RH||[],SUH:SUH||[]};}
+  const [O,W,R,FE,SU,EL,RH,SUH,BD]=await Promise.all([rpc("ots_rango",{p_tok:S.tok,p_desde:A.d0,p_hasta:d1}),trabajadores(true),rpc("horas_rango",{p_tok:S.tok,p_desde:d0,p_hasta:d1}),
+    rpc("festivos_listar",{p_tok:S.tok}),sustRango(d0,d1),rpc("elementos",{p_tok:S.tok}).catch(()=>[]),rpc("horas_rango",{p_tok:S.tok,p_desde:dH,p_hasta:d1}).catch(()=>[]),sustRango(dH,d1),
+    rpc("var_nomina_bolsas",{p_tok:S.tok}).catch(()=>[])]);
+  return INV_CACHE[k]={O:O.filter(o=>!o.borrado),W,R,FE,SU,EL:EL||[],A,RH:RH||[],SUH:SUH||[],BD:BD||[]};}
 
 /* ===== lo que Cristian le enseña (tabla inv_dic): persona, lugar, problema, frase y favorita ===== */
 let INV_DIC=[];

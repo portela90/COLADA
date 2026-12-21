@@ -29,10 +29,10 @@ function invHorasDias(C,d0,d1){const ck=d0+"|"+d1;C._hd=C._hd||{};if(C._hd[ck])r
   return C._hd[ck]=out;}
 /* saldo de la bolsa al cerrar la última semana que acaba (domingo) antes o el día «hasta» */
 function invBolsa(C,w,hasta){if(w.jornada!=="completa")return null;const c=w.horas_contrato!=null&&w.horas_contrato!==""?+w.horas_contrato:35;
-  const P=invHorasDias(C,BOLSA_DESDE,hasta)[w.nombre];if(!P)return null;let bolsa=0,wk=null;
+  const P=invHorasDias(C,BOLSA_DESDE,hasta)[w.nombre];if(!P)return null;let bolsa=0,wk=null;const K=bolsaCobros(bolsaDecisiones(C.BD),w.id);
   P.D.forEach(d=>{if(!wk)wk={ini:d.f,W:0,n:0,paid:0,exc:0};wk.n++;if(faltaNoResta(d.fa)||(d.esF&&d.h===0))wk.exc+=d.own;wk.W+=d.h;wk.paid+=d.em;
-    if(d.dow===0){const cap=c*wk.n/7-wk.exc;bolsa+=wk.ini<BOLSA_INICIO?0:(wk.W-wk.paid)-cap;wk=null;}});
-  return bolsa;}
+    if(d.dow===0){bolsa=K.antes(d.f,bolsa);const cap=c*wk.n/7-wk.exc;bolsa+=wk.ini<BOLSA_INICIO?0:(wk.W-wk.paid)-cap;wk=null;}});
+  return K.fin(bolsa);}/* lo que se cobra de la bolsa ya no está para compensar */
 /* contestar una pregunta de horas */
 function invHorasContesta(E,C,r){const{d0,d1}=E.per,A=invAnterior(d0,d1);const hq=E.hq;
   /* días de la semana pedidos («los sábados», «el finde») */
