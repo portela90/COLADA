@@ -1,10 +1,15 @@
 /* ---------- VARIABLES PARA NÓMINA (ISS) · 21/12/2026 ----------
    Lo que pide quien mete las variables en ISS: por cada persona, horas, nocturnidad, festivo de día y de noche,
    extra, fuera de presupuesto, sustitución con motivo, ausencias y los pluses y otros conceptos del mes.
-   · 21/12/2026 (corrección): dos cosas distintas que no se mezclan:
-     - Plus festivo domingo: 1 día por cada domingo trabajado (en ISS, formato tabla, en días).
-     - Festivo diurno / nocturno: horas trabajadas en un festivo del calendario de la app (en ISS, por operario, en horas).
-       Un domingo normal no es festivo del calendario.
+   · 21/12/2026 (corrección): conceptos que no se mezclan. Para cada sábado o domingo trabajado se mira el horario de su ficha:
+     - Si ese día está en su horario, es su jornada normal.
+     - Si no está en su horario, TODAS las horas de ese día son extra de fin de semana (apuntadas como trabajadas o como extra).
+     1. Plus festivo domingo: 1 día por cada domingo trabajado que está en su horario (en ISS, formato tabla, en días).
+     2. Extra sábado / extra domingo: horas de un sábado o domingo fuera de su horario (en ISS, por operario, «Otros»).
+        Quien viene un domingo fuera de su horario no suma plus festivo domingo.
+     3. Festivo diurno / nocturno: horas trabajadas en un festivo del calendario de la app (en ISS, por operario, en horas).
+        Un domingo normal no es festivo del calendario.
+     · «Extra» = extra a mano de los demás días (las de un fin de semana fuera de horario ya van en extra sábado / domingo).
    · Nocturnidad = horas de su horario de ese día entre las 22:00 y las 6:00 (la app no guarda la hora real de entrada).
    · Pluses, km, dietas y retén se apuntan a mano cada mes (tabla var_nomina).
    Sale en el informe semanal (PDF y Excel) y como Excel del mes en «Resumen». */
@@ -23,19 +28,21 @@ async function variablesPeriodo(desde,hasta){
   const V0=VM.find(x=>x)||{},PL={};VM.forEach((x,i)=>{if(x)(x.filas||[]).forEach(r=>{(PL[r.trabajador]=PL[r.trabajador]||[]).push([meses[i],r.datos]);});});
   const lim=hasta<hoyISO()?hasta:hoyISO(),filas=[];
   W.filter(w=>w.activo&&w.rol!=="admin"&&w.jornada!=="externo").sort((a,b)=>a.nombre.localeCompare(b.nombre,"es")).forEach(w=>{
-    const p={id:w.id,nombre:w.nombre,jornada:w.jornada||null,horas:0,noct:0,fd:0,fn:0,extra:0,fuera:0,sust:0,mot:new Set(),aus:{},pluses:"",
+    const p={id:w.id,nombre:w.nombre,jornada:w.jornada||null,horas:0,noct:0,fd:0,fn:0,extra:0,exS:0,exD:0,fuera:0,sust:0,mot:new Set(),aus:{},pluses:"",
       conHorario:Object.keys(w.horario||{}).some(k=>((w.horario||{})[k]||[]).length),
-      /* día a día (para Muse): */ dias:[],dom:[],fesD:[],sabEx:[],susL:[],ausL:[],exc:0,paid:0,nd:0};
+      /* día a día (para Muse): */ dias:[],dom:[],fesD:[],sabEx:[],domEx:[],susL:[],ausL:[],exc:0,paid:0,nd:0};
     for(let f=desde;f<=lim;f=sumaD(f,1)){const x=RH[w.id+"|"+f],esF=FES.has(f),dow=new Date(f+"T12:00:00").getDay();p.nd++;
       const tr=(w.horario||{})[diaClave(f)]||[],own=horasTramos(tr),su=sustDe(SU,W,w.id,f);
       const def=esF?0:Math.max(own,su?su.h:0),fa=faltaDia(x,SU,w.id,f);
       const h=fa?0:(x&&x.trabajadas!=null?+x.trabajadas:def);
       if(fa){p.aus[fa]=(p.aus[fa]||0)+1;p.ausL.push({fecha:f,motivo:NOM_MUSE_FALTA[fa]||fa});}
       if(faltaNoResta(fa)||(esF&&h===0))p.exc+=own;
+      const fdsFuera=(dow===0||dow===6)&&!horasTramos(tr);/* sábado o domingo que no está en su horario: todo es extra de fin de semana */
       if(h>0){const n=Math.min(h,horasNoche(tr)),d=h-n;p.horas+=h;p.dias.push(f);
-        if(dow===0)p.dom.push(f);/* plus festivo domingo: el domingo cuenta como día, aunque también sea festivo del calendario */
+        if(fdsFuera){if(dow===6){p.exS+=h;p.sabEx.push({fecha:f,horas:num2(h)});}else{p.exD+=h;p.domEx.push({fecha:f,horas:num2(h)});}}
+        else if(dow===0)p.dom.push(f);/* plus festivo domingo: domingo de su horario (aunque también sea festivo del calendario) */
         if(esF){p.fd+=d;p.fn+=n;if(d>0)p.fesD.push({fecha:f,horas:num2(d)});}else p.noct+=n;}
-      const em=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;p.extra+=em;p.paid+=em;if(dow===6&&em>0)p.sabEx.push({fecha:f,horas:num2(em)});
+      const em=x&&x.extra_mano!=null?Math.min(h,+x.extra_mano):0;if(!fdsFuera)p.extra+=em;p.paid+=em;
       p.fuera+=x?(+x.fuera||0):0;
       const sj=horasPorSust(own,su,esF,h);if(sj>0){p.sust+=sj;p.mot.add(sustTxt(su));p.susL.push({fecha:f,horas:num2(sj),sustituyeA:su.aus,motivo:String(su.mot||"").toLowerCase()});}}
     /* bolsa de la semana, como en el PDF: solo jornada completa y semana entera ya pasada */
@@ -47,9 +54,9 @@ async function variablesPeriodo(desde,hasta){
     filas.push(p);});
   return{ds:V0.ds||"",centro:V0.centro||"",desde,hasta,lim,filas};}
 /* la tabla tal como la piden: una fila por persona */
-const NOM_CAB=["Persona","Horas","Nocturnidad","Plus festivo domingo (días)","Festivo diurno (horas)","Festivo nocturno (horas)","Extra","Fuera de presupuesto","Sustitución","Motivo","Ausencias","Pluses y otros conceptos"];
-const NOM_NOTA="Plus festivo domingo = domingos trabajados (días) · Festivo diurno y nocturno = horas en festivos del calendario · Nocturnidad = horas de su horario entre las 22:00 y las 6:00";
-const nomFila=(p,fmt)=>[p.nombre,fmt(p.horas),fmt(p.noct),p.dom.length,fmt(p.fd),fmt(p.fn),fmt(p.extra),fmt(p.fuera),fmt(p.sust),p.motivo||"",p.ausTxt||"",p.pluses||""];
+const NOM_CAB=["Persona","Horas","Nocturnidad","Plus festivo domingo (días)","Festivo diurno (horas)","Festivo nocturno (horas)","Extra","Extra sábado (horas)","Extra domingo (horas)","Fuera de presupuesto","Sustitución","Motivo","Ausencias","Pluses y otros conceptos"];
+const NOM_NOTA="Plus festivo domingo = domingos de su horario trabajados (días) · Extra sábado / domingo = horas de un fin de semana fuera de su horario · Festivo diurno y nocturno = horas en festivos del calendario · Nocturnidad = horas de su horario entre las 22:00 y las 6:00";
+const nomFila=(p,fmt)=>[p.nombre,fmt(p.horas),fmt(p.noct),p.dom.length,fmt(p.fd),fmt(p.fn),fmt(p.extra),fmt(p.exS),fmt(p.exD),fmt(p.fuera),fmt(p.sust),p.motivo||"",p.ausTxt||"",p.pluses||""];
 const nomCabTxt=V=>[V.centro?"Centro: "+V.centro:null,V.ds?"DS: "+V.ds:null].filter(Boolean).join("  ·  ");
 
 /* Excel del mes con las variables */
@@ -82,10 +89,10 @@ async function formVariables(mes){const ym=mes.slice(0,7);let R,W;
 function isoSemana(f){const d=new Date(f+"T12:00:00");d.setDate(d.getDate()+3-((d.getDay()+6)%7));return d.getFullYear()+"-W"+String(numSemana(f)).padStart(2,"0");}
 function ahoraLocal(){const d=new Date(),o=-d.getTimezoneOffset(),p=n=>String(Math.floor(Math.abs(n))).padStart(2,"0");
   return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())+(o>=0?"+":"-")+p(o/60)+":"+p(o%60);}
-function datosMuse(V){return{version:3,semana:isoSemana(V.desde),fechaInicio:V.desde,fechaFin:V.hasta,
+function datosMuse(V){return{version:4,semana:isoSemana(V.desde),fechaInicio:V.desde,fechaFin:V.hasta,
   centro:V.centro||"INYECTAMETAL, S.A.",ds:V.ds||"0184786110",generadoEl:ahoraLocal(),
   personas:V.filas.map(p=>({nombre:p.nombre,jornada:p.jornada,horasTrabajadas:num2(p.horas),diasTrabajados:p.dias.slice(),
-    plusTransporteFechas:p.dias.slice(),plusFestivoDomingos:p.dom.slice(),festivoDiurno:p.fesD,sabadosExtra:p.sabEx,
+    plusTransporteFechas:p.dias.slice(),plusFestivoDomingos:p.dom.slice(),festivoDiurno:p.fesD,sabadosExtra:p.sabEx,domingosExtra:p.domEx,
     nocturnidadHoras:p.conHorario?num2(p.noct+p.fn):null,extraHoras:num2(p.extra),fueraPresupuestoHoras:num2(p.fuera),
     sustituciones:p.susL,bolsaHoras:p.bolsa,ausencias:p.ausL,notas:null}))};}
 async function guardarSemanaMuse(V){const D=datosMuse(V);await rpc("variables_semana_guardar",{p_tok:S.tok,p_semana:D.semana,p_data:D});return D.semana;}
