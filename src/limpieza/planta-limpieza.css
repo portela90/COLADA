@@ -48,3 +48,13 @@ header h1{font-size:22px!important}
 .avisos-on{background:transparent!important;box-shadow:none!important;border:1px dashed var(--line)!important;padding:8px 10px!important}
 .avisos-on small{display:none!important}
 .avisos-on .col{display:flex!important;flex-direction:row!important;gap:6px!important}
+
+/* ---------- planning del año (25/12/2026) ---------- */
+.plg{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));align-items:start}.plg .card{margin:0}
+.plr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2)}.plr:last-child{border-bottom:0}
+.plfe{flex:0 0 96px;font-size:14px;line-height:1.25}.plf:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.plfs{display:flex;flex-wrap:wrap;gap:6px}
+.plf{min-width:52px;min-height:44px;padding:4px 8px;border-radius:4px;border:1px solid var(--btnb);border-left:4px solid var(--btnb);background:var(--surf);color:var(--ink);font-family:var(--titulo);font-size:18px;line-height:1.1;cursor:pointer}
+.plf small{display:block;font-family:Barlow,system-ui,sans-serif;font-size:12px}
+.plf.ok{border-left-color:var(--ok)}.plf.ok small{color:var(--ok)}.plf.bad{border-left-color:var(--bad)}.plf.bad small{color:var(--bad)}.plf.info{border-left-color:var(--info)}
+.plcod{font-family:var(--titulo);font-size:20px;min-width:44px}

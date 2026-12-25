@@ -20,7 +20,7 @@ const azules = page => page.evaluate(() => { const L = []; for (const e of docum
 for (const p of ['encargado', 'toolbox', 'calendario']) test(p + ': el mismo menú, la misma letra y nada en azul que en Limpieza', async ({ page }) => {
   const err = await abrePag(page, p);
   const menu = await page.locator('#cie-side a').allTextContents();
-  expect(menu).toEqual(['Día', 'Semana', 'Tareas', 'Equipo', 'Avisos', 'Resumen', 'Investigar', 'Toolbox', 'Encargado', 'Calendario', 'Errores']);
+  expect(menu).toEqual(['Día', 'Semana', 'Planning', 'Tareas', 'Equipo', 'Avisos', 'Resumen', 'Investigar', 'Toolbox', 'Encargado', 'Calendario', 'Errores']);
   await expect(page.locator('#cie-side a[aria-current=page]')).toHaveText(p === 'toolbox' ? 'Toolbox' : p === 'encargado' ? 'Encargado' : 'Calendario');
   // menú claro como el de Limpieza
   expect(await page.locator('#cie-side').evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 255, 255)');

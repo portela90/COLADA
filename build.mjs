@@ -12,9 +12,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { transform } from "esbuild";
 
-const RAIZ = path.dirname(new URL(import.meta.url).pathname);
+const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(RAIZ, "src");
 const PAGINAS = { "index.html": "coladas", "almacen.html": "almacen", "inicio.html": "inicio", "limpieza.html": "limpieza",
   "encargado.html": "encargado", "calendario.html": "calendario", "toolbox.html": "toolbox", "hornos.html": "hornos", "informe.html": "ver" };

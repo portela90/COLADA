@@ -15,7 +15,7 @@ function toast(t){const d=el("div",{class:"toast",text:t});document.body.appendC
 /* ---------- sin conexión ----------
    Lecturas: se guarda la última respuesta en el móvil y se usa si no hay red.
    Acciones de los operarios (empezar, pausar, terminar, registrar en el horno…): sin red se guardan y se envían al volver. */
-const LEER=new Set(["ots_dia","ots_rango","semana","elementos","elemento_ficha","lista_trabajadores","avisos_activos","avisos_todos","festivos_listar","horas_dia_leer","horas_rango","var_nomina_bolsas","comunicados_mios","comunicados_panel","pausas_listar","tareas","habituales","zonas","lugares","consumos_dia","horno_gasto","prl_pendientes","resp_hornos_yo","resp_hornos_admin","sust_lista","sust_rango","yo","extra_lista","extra_ver","cal_pendientes","check_ot_puntos","check_el_puntos","fotos_ot","enc_resumen","auto_estado","ot_historial","trabajadores_admin","trabajadores_gestor"]);
+const LEER=new Set(["planning_ver","ots_dia","ots_rango","semana","elementos","elemento_ficha","lista_trabajadores","avisos_activos","avisos_todos","festivos_listar","horas_dia_leer","horas_rango","var_nomina_bolsas","comunicados_mios","comunicados_panel","pausas_listar","tareas","habituales","zonas","lugares","consumos_dia","horno_gasto","prl_pendientes","resp_hornos_yo","resp_hornos_admin","sust_lista","sust_rango","yo","extra_lista","extra_ver","cal_pendientes","check_ot_puntos","check_el_puntos","fotos_ot","enc_resumen","auto_estado","ot_historial","trabajadores_admin","trabajadores_gestor"]);
 const EN_COLA={estado_ot:"Cambio de estado de un trabajo",ot_pausa:"Pausa de un trabajo",checklist_ot:"Checklist de un trabajo",terminar_ot:"Trabajo terminado",horno_registrar:"Registro en un horno",limpieza_abrir:"Limpieza apuntada",ot_abrir:"Trabajo nuevo",consumo_nave:"Nave de un consumo"};
 OFF.ambito="limpieza";
 const claveR=(fn,a)=>"r:"+fn+":"+JSON.stringify(Object.assign({},a||{},{p_tok:undefined}));
@@ -73,7 +73,7 @@ const esAdm=()=>!!(S.yo&&S.yo.rol==="admin"&&!S.verOp);
 /* encargado (segundo): ve todos los trabajos, crea/asigna trabajos y pone faltas; no borra ni ve datos personales */
 const esEnc=()=>!!(S.yo&&S.yo.encargado&&S.yo.rol!=="admin");
 const esGes=()=>esAdm()||esEnc();
-try{const ir=new URLSearchParams(location.search).get("ir");if(ir&&S.yo&&esAdm()&&["resumen","equipo","tareas","avisos","semana","investigar"].includes(ir))S.tab=ir;
+try{const ir=new URLSearchParams(location.search).get("ir");if(ir&&S.yo&&esAdm()&&["resumen","equipo","tareas","avisos","semana","planning","investigar"].includes(ir))S.tab=ir;
   if(ir==="errores"&&S.yo&&esAdm())S.irErrores=true;}catch(e){}
 function salir(sinAviso){const tk=S.tok;if(tk&&!sinAviso)(async()=>{try{const s=await subActual();if(s)await rpc("push_baja",{p_tok:tk,p_endpoint:s.endpoint});}catch(e){}rpc("salir",{p_tok:tk}).catch(()=>{});})();else if(tk)rpc("salir",{p_tok:tk}).catch(()=>{});S.tok=null;S.yo=null;ls.set("limp.tok",null);ls.set("limp.yo",null);if(!sinAviso)toast("Sesión cerrada");pinta();}
 $("bsalir").onclick=()=>dlg("¿Cerrar sesión?",el("p",{style:"margin:0",text:"Para volver a entrar tendrás que poner tu PIN, y este móvil dejará de recibir avisos hasta que entres de nuevo."}),[{t:"Cancelar",cls:"sec"},{t:"Cerrar sesión",cls:"bad",fn:()=>salir()}]);
