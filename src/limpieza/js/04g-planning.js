@@ -26,7 +26,7 @@ function plFindes(box,D,a){const E=D.entradas;
     [...new Set(E.map(e=>e.sabado.slice(0,7)))].sort().reverse().forEach(m=>{const nom=MESES_P[+m.slice(5)-1],Sb=[...new Set(E.filter(e=>e.sabado.slice(0,7)===m).map(e=>e.sabado))].sort().reverse();
       g.appendChild(el("section",{class:"card","aria-label":nom},[el("div",{class:"hd"},el("h2",{text:nom})),el("div",{class:"bd"},Sb.map(s=>el("div",{class:"plr",role:"group","aria-label":findeTxt(s)},[el("b",{class:"plfe",text:findeTxt(s)}),
         el("div",{class:"plfs"},E.filter(e=>e.sabado===s).sort(porCod).map(e=>{const [t,c]=plEst(e);return el("button",{type:"button",class:"plf "+c,onclick:()=>plVer(e)},[el("b",{text:e.codigo}),el("small",{text:t})]);}))])))]));});}
-  box.appendChild(el("p",{class:"hint",text:"Se rellena solo con los trabajos «Limpieza F…» del fin de semana, los del Excel y los que se crean a mano. Toca una máquina para ver quién la hizo."}));}
+  box.appendChild(el("p",{class:"hint",text:"Se rellena solo con los trabajos «Limpieza F…» del fin de semana, los del Excel y los que se crean a mano. Toca una máquina para ver quién la hizo y sus fotos."}));}
 
 function plVer(e){const o=e.ot,fila=(k,x)=>x?el("tr",null,[el("th",{text:k}),el("td",{text:x})]):null;
   dlg(e.codigo+" · "+findeTxt(e.sabado),el("div",null,[el("table",{class:"det"},[fila("Dónde",e.nave),fila("Estado",plEst(e)[0]),fila("Día",fLarga(o.fecha)),fila(o.estado==="hecha"?"La hizo":"La hace",o.quien||"Sin asignar"),fila("Nota",o.nota)].filter(Boolean)),typeof bloqueRev==="function"?bloqueRev(o):null]));}

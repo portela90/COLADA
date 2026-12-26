@@ -15,7 +15,7 @@ function toast(t){const d=el("div",{class:"toast",text:t});document.body.appendC
 /* ---------- sin conexión ----------
    Lecturas: se guarda la última respuesta en el móvil y se usa si no hay red.
    Acciones de los operarios (empezar, pausar, terminar, registrar en el horno…): sin red se guardan y se envían al volver. */
-const LEER=new Set(["planning_ver","ots_dia","ots_rango","semana","elementos","elemento_ficha","lista_trabajadores","avisos_activos","avisos_todos","festivos_listar","horas_dia_leer","horas_rango","var_nomina_bolsas","comunicados_mios","comunicados_panel","pausas_listar","tareas","habituales","zonas","lugares","consumos_dia","horno_gasto","prl_pendientes","resp_hornos_yo","resp_hornos_admin","sust_lista","sust_rango","yo","extra_lista","extra_ver","cal_pendientes","check_ot_puntos","check_el_puntos","fotos_ot","enc_resumen","auto_estado","ot_historial","trabajadores_admin","trabajadores_gestor"]);
+const LEER=new Set(["ots_dia","ots_rango","semana","elementos","elemento_ficha","lista_trabajadores","avisos_activos","avisos_todos","festivos_listar","horas_dia_leer","horas_rango","var_nomina_bolsas","comunicados_mios","comunicados_panel","pausas_listar","tareas","habituales","zonas","lugares","consumos_dia","horno_gasto","prl_pendientes","resp_hornos_yo","resp_hornos_admin","sust_lista","sust_rango","yo","extra_lista","extra_ver","cal_pendientes","check_ot_puntos","check_el_puntos","revision_ver","planning_ver","fotos_ot","enc_resumen","auto_estado","ot_historial","trabajadores_admin","trabajadores_gestor"]);
 const EN_COLA={estado_ot:"Cambio de estado de un trabajo",ot_pausa:"Pausa de un trabajo",checklist_ot:"Checklist de un trabajo",terminar_ot:"Trabajo terminado",horno_registrar:"Registro en un horno",limpieza_abrir:"Limpieza apuntada",ot_abrir:"Trabajo nuevo",consumo_nave:"Nave de un consumo"};
 OFF.ambito="limpieza";
 const claveR=(fn,a)=>"r:"+fn+":"+JSON.stringify(Object.assign({},a||{},{p_tok:undefined}));
@@ -217,7 +217,7 @@ function tarjeta(o,re){const [et,ec]=EST[o.estado]||["?",""];const admin=esAdm()
   if(esFindeOT(o)){/* fin de semana: sin «Empezar»; «Hecha» (con tiempo) y «No hecha» (con motivo).
        Sin persona: solo lo marca el encargado. Con persona: solo esa persona (y el jefe). */
     const puede=puedeMarcarFinde(o),f=[];
-    if(puede&&(o.estado==="pendiente"||o.estado==="en_curso")){f.push(el("button",{class:"btn ok",text:"Hecha",onclick:()=>terminar(o,re)}));f.push(el("button",{class:"btn bad",text:"No hecha",onclick:()=>noHecha(o,re,true)}));}
+    if(puede&&(o.estado==="pendiente"||o.estado==="en_curso")){if(faltaLlegada(o))f.push(el("button",{class:"btn",text:revEmpezada(o)?"Seguir con las fotos":"He llegado",onclick:()=>revision(o,"llegada",re)}));else f.push(el("button",{class:"btn ok",text:"Hecha",onclick:()=>terminar(o,re)}));f.push(el("button",{class:"btn bad",text:"No hecha",onclick:()=>noHecha(o,re,true)}));}
     if(puede&&(o.estado==="hecha"||o.estado==="no_hecha"))f.push(el("button",{class:"btn sec peq",text:"Reabrir",onclick:()=>confirma("¿Reabrir este trabajo?","«"+o.titulo+"» vuelve a estar por hacer.","Reabrir",()=>cambia(o,"pendiente",re),"ok")}));
     acc.filter(b=>/^Fotos|^Editar|^Asignar|^Quitar|^Corregir|^Tiempo/.test(b.textContent)).forEach(b=>f.push(b));
     if(!puede&&(o.estado==="pendiente"||o.estado==="en_curso")&&!sinAsignar(o))f.unshift(el("span",{class:"hint",style:"align-self:center;margin:0",text:"Lo marca "+((o.nombres||[]).map(n=>n.split(" ")[0]).join(", ")||"quien lo tenga")}));
@@ -231,6 +231,7 @@ function tarjeta(o,re){const [et,ec]=EST[o.estado]||["?",""];const admin=esAdm()
       admin&&S.plant&&o.fecha===S.fecha&&!o.no_se_hace?(o.nombres||[]).filter(n=>S.plant[n]&&!S.plant[n].length&&!(o.cubre||[]).some(c=>c.ausente===n&&c.sustituto)).map(n=>el("span",{class:"pill bad",text:n.split(" ")[0]+" libra hoy"})):null,sinCubrir&&admin?el("span",{class:"pill bad",text:"Falta alguien"}):null,
       o.lugar?el("span",{text:o.lugar}):null,o.turno?el("span",{text:"Turno: "+o.turno}):null,quien?el("span",{text:quien}):null,
       o.origen==="rapida"&&o.creado_por_n?el("span",{text:"Abierta por "+o.creado_por_n.split(" ")[0]+" a las "+hora(o.creado)}):null,
+      ...pillsRev(o),
       o.resultado?el("span",{class:"pill "+(o.resultado==="OK"?"ok":"bad"),text:"Checklist "+o.resultado}):null,
       o.estado==="pendiente"&&o.minutos_est?el("span",{text:"~"+durTxt(o.minutos_est)}):null,
       o.estado==="en_curso"&&o.pausa_desde?el("span",{class:"pill warn",text:"En pausa desde las "+hora(o.pausa_desde)+" (no cuenta el tiempo)"}):null,
@@ -241,7 +242,7 @@ function tarjeta(o,re){const [et,ec]=EST[o.estado]||["?",""];const admin=esAdm()
 setInterval(()=>document.querySelectorAll(".vivo").forEach(x=>x.textContent=durTxt(trabajadoMin(x.dataset.ini,+x.dataset.pm||0,x.dataset.pa))),30000);
 async function pausar(o,re,pausar){try{await rpc("ot_pausa",{p_tok:S.tok,p_ot:o.id,p_pausar:pausar});toast(pausar?"En pausa: el tiempo deja de contar":"Seguimos: el tiempo vuelve a contar");re();}catch(er){toast(er.message);}}
 async function cambia(o,e,re,nota){try{await rpc("estado_ot",{p_tok:S.tok,p_ot:o.id,p_estado:e,p_nota:nota||null});toast(e==="en_curso"?"Empezado: el tiempo cuenta desde ahora":EST[e][0]);re();}catch(er){toast(er.message);}}
-const ACC={creada:"Creada",en_curso:"Empezada",hecha:"Terminada",no_hecha:"No se pudo",pendiente:"Reabierta",reasignada:"Asignada a",editada:"Editada",checklist:"Checklist",borrada:"Borrada",foto:"Foto añadida"};
+const ACC={creada:"Creada",en_curso:"Empezada",hecha:"Terminada",no_hecha:"No se pudo",pendiente:"Reabierta",reasignada:"Asignada a",editada:"Editada",checklist:"Checklist",borrada:"Borrada",foto:"Foto añadida",revision:"Revisión"};
 const diaDe=ts=>{const d=new Date(ts);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);};
 /* OT hecha con material del almacén (cambio de bidón, Pistonwax…): se puede corregir la nave y los kilos */
 function habAlmOT(o){const h=(HAB||[]).find(x=>x.id===o.habitual_id);return !!(o.pide_alm||o.alm_cant_real!=null||(h&&h.alm_art));}
@@ -278,7 +279,7 @@ function detalle(o){const fbox=el("div",{class:"fotos"}),hbox=el("div",null,el("
     el("table",{class:"det"},el("tbody",null,[fila("Día",fLarga(o.fecha)),fila("Dónde",o.lugar),fila("Quién",quienTxt(o)||(sinAsignar(o)?"Sin asignar":"")),fila("Estado",(EST[o.estado]||[o.estado])[0]),
       fila("Empezó",o.inicio?hora(o.inicio):""),fila("Terminó",o.fin?hora(o.fin):""),fila("Tiempo",o.minutos!=null?durTxt(o.minutos)+(o.tiempo_auto?" (estimado: no pulsó Empezar)":o.tiempo_decl?" (indicado por el trabajador)":""):""),fila("Estimado",o.minutos_est?durTxt(o.minutos_est):""),fila("Hecho por",o.hecho_por_n),fila("Abierta por",o.origen==="rapida"?o.creado_por_n:""),fila("Nota",o.nota),o.repite_resp?fila("Repetición",o.repite_resp==="misma"?"Es la misma":"Es otra cosa (mismo sitio)"):null,habAlmOT(o)?fila("Almacén",(o.nave||"sin nave")+" · "+(o.alm_cant_real!=null?String(o.alm_cant_real).replace(".",",")+" kg":"sin kilos apuntados")):null])),
     ck.length?el("div",null,[el("h4",{text:"Checklist"}),el("div",{class:"chips"},ck.map(([k,v])=>el("span",{class:"pill "+(v==="OK"?"ok":v==="NO-OK"?"bad":""),text:k+": "+v})))]):null,
-    el("h4",{text:"Fotos"}),fbox,el("h4",{text:"Historial"}),hbox]),[esAdm()&&o.estado!=="hecha"?{t:"WhatsApp",cls:"wa",fn:()=>{enviarOTWA(o);return false;}}:null,
+    bloqueRev(o),el("h4",{text:"Fotos"}),fbox,el("h4",{text:"Historial"}),hbox]),[esAdm()&&o.estado!=="hecha"?{t:"WhatsApp",cls:"wa",fn:()=>{enviarOTWA(o);return false;}}:null,
       puedoEditar(o)?{t:"Corregir",cls:"sec",fn:()=>{setTimeout(()=>editarOT(o,()=>pinta()),0);}}:null,
       puedoTiempo(o)?{t:"Tiempo",cls:"sec",fn:()=>{setTimeout(()=>corregirTiempo(o,()=>pinta()),0);}}:null,
       (esAdm()||(S.yo&&S.yo.encargado))&&(o.repite_resp||esProbOT(o))?{t:"¿Es la misma?",cls:"sec",fn:()=>{setTimeout(()=>cambiarRepite(o,()=>pinta()),0);}}:null,

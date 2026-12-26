@@ -145,18 +145,19 @@ async function vAjustes(v){
     const habBox=el("div",{class:"chips"});
     const pintaHab=()=>{habBox.textContent="";if(!HAB){habBox.textContent="Cargando…";return;}if(!HAB.length){habBox.textContent="No hay tareas habituales.";return;}
       HAB.forEach(h=>habBox.appendChild(el("button",{type:"button",class:"chip","aria-pressed":String(a.habituales.includes(h.id)),text:h.titulo,onclick:e=>{const i=a.habituales.indexOf(h.id);if(i>=0)a.habituales.splice(i,1);else a.habituales.push(h.id);e.target.setAttribute("aria-pressed",String(i<0));verPrev();}})));};
-    const pintaZona=()=>{zona.textContent="";if(dn!=="trabajos")return;
+    const pintaZona=()=>{zona.textContent="";if(dn==="encargado")return;
+      if(dn==="revision")zona.append(el("p",{class:"hint",style:"margin:0 0 10px",text:"Solo en las limpiezas del fin de semana. Cada punto lleva una foto al llegar y otra al terminar."}));
       zona.append(fld("Máquinas o palabras del nombre del trabajo",inp(a.codigos,v=>{a.codigos=v;verPrev();},{placeholder:"p. ej. M3-M11  ·  F*  ·  F28, F30  ·  robot"})),
         el("p",{class:"hint",style:"margin:-4px 0 10px",text:"Separa con comas. F* = cualquier F con número. M3-M11 = de la M3 a la M11. Una palabra = el nombre del trabajo la lleva."}),
         fld("Menos si el nombre lleva (opcional)",inp(a.excluir,v=>{a.excluir=v;verPrev();},{placeholder:"p. ej. horno, derrame"})),
         el("details",{class:"f",open:a.habituales.length>0},[el("summary",{style:"cursor:pointer;font-weight:700;margin-bottom:8px",text:"Tareas habituales"+(a.habituales.length?" ("+a.habituales.length+")":"")}),habBox]),prev);
       pintaHab();verPrev();
       if(!HAB)rpc("habituales",{p_tok:S.tok}).then(H=>{HAB=H.filter(h=>h.activo!==false);pintaHab();}).catch(e=>habBox.textContent=e.message);};
-    const pOpc=()=>{opc.textContent="";[["encargado","En la checklist del encargado"],["trabajos","Al terminar ciertos trabajos"]].forEach(([k,t])=>opc.appendChild(el("button",{type:"button",class:"chip","aria-pressed":String(dn===k),text:t,onclick:()=>{dn=k;pOpc();pintaZona();}})));};
+    const pOpc=()=>{opc.textContent="";[["encargado","En la checklist del encargado"],["trabajos","Al terminar ciertos trabajos"],["revision","Con foto al llegar y al terminar"]].forEach(([k,t])=>opc.appendChild(el("button",{type:"button",class:"chip","aria-pressed":String(dn===k),text:t,onclick:()=>{dn=k;pOpc();pintaZona();}})));};
     pOpc();pintaZona();
     dlg("¿Dónde sale «"+g.nombre+"»?",el("div",null,[el("div",{class:"f"},[el("span",{text:"Sale…"}),opc]),zona]),
-      [{t:"Cancelar",cls:"sec"},{t:"Aceptar",cls:"ok",fn:()=>{if(dn==="trabajos"&&!aplicaTiene(a)){toast("Elige a qué trabajos se adjunta");return false;}
-        g.donde=dn;g.aplica=dn==="trabajos"?a:{habituales:[],codigos:"",excluir:""};marca(true);dib();if(luego)setTimeout(luego,50);}}]);};
+      [{t:"Cancelar",cls:"sec"},{t:"Aceptar",cls:"ok",fn:()=>{if(dn!=="encargado"&&!aplicaTiene(a)){toast("Elige a qué trabajos se adjunta");return false;}
+        g.donde=dn;g.aplica=dn!=="encargado"?a:{habituales:[],codigos:"",excluir:""};marca(true);dib();if(luego)setTimeout(luego,50);}}]);};
   const dib=()=>{lista.textContent="";
     G.forEach((g,gi)=>{
       const nomI=el("input",{class:"x",value:g.nombre,style:"font-weight:700",oninput:e=>{g.nombre=e.target.value;marca(true);}});
@@ -164,7 +165,7 @@ async function vAjustes(v){
         el("button",{class:"btn sec peq","aria-label":"Subir grupo",text:"▲",disabled:gi===0,onclick:()=>mueve(G,gi,-1)}),
         el("button",{class:"btn sec peq","aria-label":"Bajar grupo",text:"▼",disabled:gi===G.length-1,onclick:()=>mueve(G,gi,1)}),
         el("button",{class:"btn sec peq","aria-label":"Borrar grupo",text:"Quitar",onclick:()=>{if(g.items.length&&!confirm("¿Borrar el grupo «"+g.nombre+"» y sus "+g.items.length+" puntos?"))return;G.splice(gi,1);marca(true);dib();}})]));
-      lista.appendChild(el("button",{type:"button",class:"dondeg"+(g.donde==="trabajos"&&!aplicaTiene(g.aplica)?" falta":""),onclick:()=>dondeG(g)},[el("span",{text:g.donde==="trabajos"?"Sale al terminar: "+resumenAplica(g.aplica):"Sale en la checklist del encargado"}),el("b",{text:"Cambiar"})]));
+      lista.appendChild(el("button",{type:"button",class:"dondeg"+(g.donde!=="encargado"&&g.donde&&!aplicaTiene(g.aplica)?" falta":""),onclick:()=>dondeG(g)},[el("span",{text:g.donde==="revision"?"Con foto al llegar y al terminar: "+resumenAplica(g.aplica):g.donde==="trabajos"?"Sale al terminar: "+resumenAplica(g.aplica):"Sale en la checklist del encargado"}),el("b",{text:"Cambiar"})]));
       g.items.forEach((p,i)=>lista.appendChild(el("div",{class:"ed"},[
         el("button",{type:"button",style:"all:unset;cursor:pointer;display:grid;gap:3px",onclick:()=>editar(g,p)},[el("span",{text:p.texto}),
           el("span",{class:"meta"},[p.tipo&&p.tipo!=="ok"?el("span",{class:"pill",text:TIPO_P[p.tipo]+(p.tipo==="num"&&p.minimo!=null&&p.minimo!==""?" · mín. "+p.minimo:"")}):null,p.foto_si_mal&&p.tipo==="ok"?el("span",{class:"pill",text:"foto si mal"}):null,p.ayuda?el("span",{text:""+p.ayuda}):null])]),

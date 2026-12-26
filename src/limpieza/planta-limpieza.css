@@ -58,3 +58,17 @@ header h1{font-size:22px!important}
 .plf small{display:block;font-family:Barlow,system-ui,sans-serif;font-size:12px}
 .plf.ok{border-left-color:var(--ok)}.plf.ok small{color:var(--ok)}.plf.bad{border-left-color:var(--bad)}.plf.bad small{color:var(--bad)}.plf.info{border-left-color:var(--info)}
 .plcod{font-family:var(--titulo);font-size:20px;min-width:44px}
+
+/* ---------- revisión con fotos al llegar y al terminar ---------- */
+.rev-cab{display:flex;gap:10px;align-items:center}.rev-cab h3{flex:1;margin:0!important}
+.rev-barra{display:flex;gap:4px;margin:12px 0 10px}.rev-barra i{flex:1;height:6px;border-radius:3px;background:var(--line)}.rev-barra i.ok{background:var(--ok)}.rev-barra i.mal{background:var(--bad)}.rev-barra i.aqui{background:var(--ahora)}
+.rev-n{margin:0;color:var(--mut);font-size:14px}.rev-p{margin:2px 0 6px;font-family:var(--titulo);font-weight:700;font-size:28px;line-height:1.1}
+.rev-an{display:flex;gap:10px;align-items:center;margin:8px 0;padding:8px;background:var(--surf2);border-radius:6px}.rev-an img{width:88px;height:88px;object-fit:cover;border-radius:4px;display:block}.rev-an small{display:block;color:var(--mut)}
+.rev-foto img{display:block;width:100%;max-height:44vh;object-fit:contain;background:#000;border-radius:6px;margin:8px 0}
+.rev .btn{width:auto}.rev>.btn,.rev>label.btn{display:block;width:100%;box-sizing:border-box;text-align:center;margin:10px 0 0;cursor:pointer}.rev>[hidden]{display:none!important}
+.rev-in{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.rev label.btn:focus-within{outline:2px solid var(--acc2);outline-offset:2px}
+.rev .seg{margin:10px 0}.rev .seg button{min-height:52px;font-size:18px}.rev .btn:disabled{opacity:.5}
+.rev-olv{all:unset;display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:14px;padding:10px 0;color:var(--mut);font-size:14px;text-decoration:underline;cursor:pointer}.rev-olv:focus-visible{outline:2px solid var(--acc2)}
+.rev-comp{border-top:1px solid var(--line);padding:10px 0}.rev-comp h4{margin:0 0 6px}.rev-dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rev-lado{display:grid;gap:4px;align-content:start;min-width:0}.rev-lado small{color:var(--mut)}.rev-lado .mini{padding:0;border:0;background:none;width:100%;cursor:pointer}.rev-lado img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px;display:block}
+.rev-no{display:grid;place-items:center;aspect-ratio:4/3;background:var(--surf2);border-radius:4px;color:var(--mut)}
