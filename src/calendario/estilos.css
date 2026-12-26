@@ -115,3 +115,8 @@ button.linea{all:unset;display:flex;gap:8px;align-items:center;padding:10px 14px
 @media (max-width:480px){.pruebas{grid-template-columns:1fr}.pruebas dd{margin-bottom:6px}}
 .pasos .pdato .row>*{flex:0 1 auto}
 form.row:has(.cod-in){flex-wrap:wrap}form.row:has(.cod-in) .btn{flex:0 0 auto}
+
+/* cambio de un calendario ya firmado */
+.cambios .linea{gap:8px;flex-wrap:wrap}
+.cambios .antes{color:#8a95a1}
+.cambio-mot{margin-top:10px}

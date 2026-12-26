@@ -1,7 +1,7 @@
 
 (function(){
 const URL_SB="https://uddejncrjcyyaxjocbpj.supabase.co",KEY="sb_publishable_UqnQLvLkCI0kk_y1KDt94Q_ccYmLw2i";
-const ERR={DIAS_MAL:"Hay algún día con las horas mal (entre 0 y 24) o fuera del año",FALTAN_DATOS:"Elige al menos a un trabajador",SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",NO_PERMISO:"No tienes permiso",NO_EXISTE:"Ese calendario ya no existe (puede que te hayan mandado uno nuevo)",YA_FIRMADO:"Ya estaba firmado",FIRMA_MAL:"La firma no vale, repítela",FALTA_COMENTARIO:"Escribe qué no te parece bien",FECHAS_MAL:"Las fechas están al revés",DEMASIADAS:"Demasiados días a la vez",NO_SE_TOCA:"Eso no se puede cambiar: queda guardado como prueba",FIRMADO_NO_SE_TOCA:"Un calendario firmado no se puede cambiar ni borrar. Si hay que cambiarlo, manda uno nuevo",FECHA_FUTURA:"La fecha no puede ser de días que aún no han llegado",TIPO_ARCHIVO:"Ese tipo de archivo no vale (PDF, foto, Excel o Word)",ARCHIVO_GRANDE:"El archivo es muy grande (máximo 10 MB)",ARCHIVO_NO_SUBIDO:"El archivo no se ha subido. Prueba otra vez",FALTA_MOTIVO:"Escribe por qué lo quitas"};
+const ERR={DIAS_MAL:"Hay algún día con las horas mal (entre 0 y 24) o fuera del año",FALTAN_DATOS:"Elige al menos a un trabajador",SESION:"Tu sesión ha caducado. Vuelve a entrar en la app.",NO_ADMIN:"Esto solo lo puede hacer el jefe",NO_PERMISO:"No tienes permiso",NO_EXISTE:"Ese calendario ya no existe (puede que te hayan mandado uno nuevo)",YA_FIRMADO:"Ya estaba firmado",FIRMA_MAL:"La firma no vale, repítela",FALTA_COMENTARIO:"Escribe qué no te parece bien",FECHAS_MAL:"Las fechas están al revés",DEMASIADAS:"Demasiados días a la vez",NO_SE_TOCA:"Eso no se puede cambiar: queda guardado como prueba",FIRMADO_NO_SE_TOCA:"Un calendario firmado no se puede cambiar ni borrar. Si hay que cambiarlo, manda uno nuevo",FECHA_FUTURA:"La fecha no puede ser de días que aún no han llegado",TIPO_ARCHIVO:"Ese tipo de archivo no vale (PDF, foto, Excel o Word)",ARCHIVO_GRANDE:"El archivo es muy grande (máximo 10 MB)",ARCHIVO_NO_SUBIDO:"El archivo no se ha subido. Prueba otra vez",FALTA_MOTIVO:"Escribe por qué lo quitas",FALTA_MOTIVO_CAMBIO:"Alguno ya había firmado: escribe por qué cambia su calendario"};
 const $=id=>document.getElementById(id);
 function el(t,a,k){const e=document.createElement(t);if(a)for(const x in a){const v=a[x];if(v==null||v===false)continue;if(x==="text")e.textContent=v;else if(x.startsWith("on"))e[x]=v;else e.setAttribute(x,v===true?"":v);}
   (Array.isArray(k)?k:k!=null?[k]:[]).flat(9).forEach(c=>{if(c==null||c===false)return;e.appendChild(typeof c==="string"?document.createTextNode(c):c);});return e;}
@@ -130,6 +130,7 @@ async function pdfDe(lista){await cargaJS("https://cdnjs.cloudflare.com/ajax/lib
     /* lista de días marcados y vacaciones */
     ly+=5;const items=listaDias((D.dias||[]).filter(d=>d.tipo!=="trabaja")).map(x=>tramoTxt(x)+" · "+TIPO_TXT[x.tipo][0]+(x.nombre?": "+x.nombre:"")+(x.horario?" ("+x.horario+")":""));
     vac.forEach(x=>items.push(tramoTxt(x)+" · Vacaciones"+(x.nota?": "+x.nota:"")));
+    if(D.cambia)items.unshift(...cambiosTxt(D));
     doc.setFontSize(6.8);doc.setTextColor(40,50,60);const colW=60;let col=0,yy=ly;
     items.forEach(t=>{const ln=doc.splitTextToSize(t,colW-3);if(yy+ln.length*2.9>206&&col<2){col++;yy=ly;}doc.text(ln,12+col*colW,yy);yy+=ln.length*2.9+0.8;});
     /* firma */
@@ -189,8 +190,9 @@ async function verFirma(id,volver){v.textContent="";v.appendChild(el("div",{clas
   let F;try{F=await rpc("cal_ver",{p_tok:S.tok,p_id:id});}catch(e){v.textContent="";v.appendChild(el("div",{class:"card"},el("div",{class:"bd"},[el("p",{text:e.message}),el("button",{class:"btn sec",text:"Ver mis calendarios",onclick:vMios})])));return;}
   v.textContent="";const D=F.datos,mapa={};(D.dias||[]).forEach(d=>mapa[d.fecha]=d);const vac=D.vac||[],P=D.modo==="persona";
   if(volver)v.appendChild(el("button",{class:"btn sec peq",style:"margin:0 0 10px",text:"← Mis calendarios",onclick:vMios}));
-  v.appendChild(el("h2",{style:"margin:0 0 4px",text:"Calendario laboral "+D.anio}));
+  v.appendChild(el("h2",{style:"margin:0 0 4px",text:(D.cambia?"Cambio en tu calendario ":"Calendario laboral ")+D.anio}));
   v.appendChild(el("p",{class:"hint",style:"margin:0 0 10px",text:D.nombre+(P?"":" · Equipo "+(D.equipo==="Finde"?"fin de semana":"de semana"))+(horarioTxt(D.horario)?" · Tu horario: "+horarioTxt(D.horario):"")}));
+  if(D.cambia)v.appendChild(cardCambios(D));
   if(P){const R=resumenP(D.anio,mapa,vac);
     v.appendChild(el("div",{class:"res"},[["Horas del año",hTxt(R.horas)],["Días de trabajo",R.lab],["Festivos y puentes",R.fes],["Vacaciones",R.vac]].map(([a,b])=>el("div",null,[el("b",{text:String(b)}),el("small",{text:a})]))));
     if(D.debe!=null&&D.bolsa!=null)v.appendChild(el("p",{class:"bolsa-tr"},["Convenio: ",el("b",{text:hTxt(D.debe)+" h"})," · Bolsa de horas: ",el("b",{text:D.bolsa>0.004?hTxt(D.bolsa)+" h por hacer":D.bolsa<-0.004?hTxt(-D.bolsa)+" h de más":"al día"}),D.recup>0?" (ya recuperadas "+hTxt(D.recup)+" h)":""]));

@@ -31,6 +31,7 @@ function hojaPruebas(doc,F){const D=F.datos||{};doc.addPage();
   fila("Código de comprobación",codTxt(F.codigo));
   fila("Comprobar en",urlComprobar(F.codigo));
   fila("Huella del calendario",F.huella||"—",true);
+  if(D.cambia)fila("Cambia el firmado",(D.cambia.codigo?"código "+codTxt(D.cambia.codigo):"")+(D.cambia.firmado_en?" · firmado el "+cuandoS(D.cambia.firmado_en):"")+" · Motivo: "+(D.motivo||"—"));
   fila("Enviado",F.enviado?cuandoS(F.enviado)+(F.enviado_por?" por "+F.enviado_por:""):"—");
   if(F.firmado_en){
     fila("Firmado",cuandoS(F.firmado_en)+" · "+(F.conforme?"Recibido y conforme":"Recibido, con observaciones")+(F.comentario?": «"+F.comentario+"»":""));
@@ -192,4 +193,17 @@ function formTablon(){const s={fecha:hoyISO(),quien:"",arch:null};
 async function comprobarRegistro(){let R;try{R=await rpc("cal_registro_ok",{p_tok:S.tok});}catch(e){toast(e.message);return;}
   dlg("Registro de pruebas",el("div",null,R.ok?[el("p",{class:"veredicto ok"},[el("b",{text:"✓ Entero"}),el("span",{text:R.anotaciones+" anotaciones. Ninguna se ha cambiado ni quitado."})])]
     :[el("p",{class:"veredicto mal"},[el("b",{text:"✗ El registro tiene cambios"}),el("span",{text:(R.cambiada?"La anotación nº "+R.cambiada+" se ha cambiado. ":"")+(R.huecos?"Faltan o sobran "+R.huecos+" anotaciones. ":"")+"Alguien ha tocado la base de datos por fuera de la app."})])]));}
+
+/* ---------- cambio de un calendario ya firmado (26/12/2026) ----------
+   Si alguien ya firmó y se le cambia algo (p. ej. viene a trabajar un día de vacaciones por una urgencia), se le manda
+   una versión nueva con el motivo y la lista de días que cambian respecto a lo firmado. Lo firmado no se toca. */
+function cambiosTxt(D){const C=D.cambia||{},L=D.cambios||[];
+  return ["CAMBIA EL CALENDARIO FIRMADO"+(C.firmado_en?" EL "+cuando(C.firmado_en):"")+(C.codigo?" (código "+codTxt(C.codigo)+")":""),"Motivo: "+(D.motivo||"—")]
+    .concat(L.length?L.map(x=>fTxt(x.fecha)+": "+x.antes+" → "+x.ahora):["No cambia ningún día (se vuelve a mandar igual)"]);}
+function cardCambios(D){const C=D.cambia||{},L=D.cambios||[];
+  return el("div",{class:"card cambios"},[el("div",{class:"hd"},el("h2",{text:"Qué cambia"})),el("div",{class:"bd"},[
+    el("p",{class:"hint",style:"margin-top:0",text:"Respecto al calendario que firmaste"+(C.firmado_en?" el "+cuando(C.firmado_en):"")+(C.codigo?" (código "+codTxt(C.codigo)+")":"")+". Aquel se queda guardado tal cual."}),
+    el("p",{style:"margin:0 0 8px"},["Motivo: ",el("b",{text:D.motivo||"—"})]),
+    L.length?el("div",null,L.map(x=>el("div",{class:"linea"},[el("span",{style:"min-width:92px",text:fTxt(x.fecha)}),el("s",{class:"antes",text:x.antes}),el("span",{text:"→"}),el("b",{text:x.ahora})])))
+      :el("div",{class:"empty",text:"No cambia ningún día: se vuelve a mandar igual."})])]);}
 })();

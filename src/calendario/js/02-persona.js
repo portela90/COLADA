@@ -38,7 +38,7 @@ async function vPers(y0){const cont=el("div",null,el("div",{class:"empty",text:"
   cont.appendChild(card);
   const firmados=Object.values(ult).filter(f=>f.firmado_en);
   cont.appendChild(el("div",{class:"row",style:"margin:0 0 12px"},[
-    el("button",{class:"btn sec",text:"Enviar a firmar…",onclick:()=>enviarP(sel.size?[...sel]:T.filter(w=>hecho(w.id)&&!(ult[w.id]&&ult[w.id].firmado_en)).map(w=>w.id))}),
+    el("button",{class:"btn sec",text:"Enviar a firmar…",onclick:()=>enviarP(sel.size?[...sel]:T.filter(w=>{const f=ult[w.id],h=H[w.id];return hecho(w.id)&&(!f||!f.firmado_en||(h.cambiado&&h.cambiado>f.firmado_en));}).map(w=>w.id))}),
     el("button",{class:"btn sec",text:"PDF de todos los firmados ("+firmados.length+")",disabled:!firmados.length,onclick:()=>pdfFirmas(firmados.map(f=>f.id),"Calendarios-"+A.anio)})]));
   const bar=el("div",{class:"barra-ab",hidden:true});cont.appendChild(bar);
   function barra(){bar.textContent="";bar.hidden=!sel.size;if(!sel.size)return;
@@ -60,14 +60,18 @@ function enviarP(ids){const P=A.P,ok=ids.filter(id=>P.H[id]&&P.H[id].marcados>0)
   const sel=new Set(ok);
   const box=el("div");ok.forEach(id=>{const f=P.ult[id];box.appendChild(el("label",{class:"pcheck"},[
     el("input",{type:"checkbox",checked:true,onchange:e=>{if(e.target.checked)sel.add(id);else sel.delete(id);}}),
-    el("span",{style:"flex:1",text:nom(id)}),el("small",{text:hTxt(P.H[id].horas)+" h"}),f&&f.firmado_en?el("span",{class:"pill ok",text:"ya firmó"}):null]));});
+    el("span",{style:"flex:1",text:nom(id)}),el("small",{text:hTxt(P.H[id].horas)+" h"}),f&&f.firmado_en?el("span",{class:"pill warn",text:"cambia lo firmado"}):null]));});
+  const yaFirmo=ok.some(id=>P.ult[id]&&P.ult[id].firmado_en);let motivo="";
+  const mot=yaFirmo?el("div",{class:"cambio-mot"},[el("p",{class:"aviso-legal",text:"Alguno ya firmó su calendario de "+A.anio+". Le llegará como «Cambio en tu calendario»: verá día a día qué cambia y por qué, y tendrá que firmarlo. Lo que firmó se queda guardado."}),
+    fld("¿Por qué cambia? (lo verá al firmar)",inp("",x=>motivo=x,{maxlength:500,"aria-label":"Por qué cambia",placeholder:"Ej.: vino a trabajar el 15/07 por una urgencia; ese día de vacaciones lo disfruta el 20/07"}))]):null;
   const sinInforme=!pasosDe("informe").length;
   dlg("Enviar a firmar · "+A.anio,el("div",null,[
     sinInforme?el("p",{class:"aviso-legal",text:"Todavía no has apuntado el informe del delegado de "+A.anio+". La ley pide consultarle antes de cerrar el calendario. Si puedes, espera a tenerlo."}):null,
-    el("p",{class:"hint",style:"margin-top:0",text:"Cada uno recibe un aviso en el móvil, ve su calendario con las horas de cada día y lo firma. Lo firmado ya no se puede cambiar. Si alguien ya firmó y se lo vuelves a mandar, tendrá que firmar el nuevo (el anterior se queda guardado)."}),box,
+    el("p",{class:"hint",style:"margin-top:0",text:"Cada uno recibe un aviso en el móvil, ve su calendario con las horas de cada día y lo firma. Lo firmado ya no se puede cambiar. Si alguien ya firmó y se lo vuelves a mandar, tendrá que firmar el nuevo (el anterior se queda guardado)."}),box,mot,
     sin.length?el("p",{class:"hint",text:"Sin calendario hecho (no se envía): "+sin.map(nom).join(", ")}):null]),
     [{t:"Cancelar",cls:"sec"},{t:sinInforme?"Enviar igualmente":"Enviar",cls:"ok",fn:async()=>{if(!sel.size){toast("Elige al menos a uno");return false;}
-      const n=await rpc("cal_p_enviar",{p_tok:S.tok,p_anio:A.anio,p_trab:[...sel]});toast("Enviado a "+n+(n===1?" trabajador":" trabajadores"));A.sel=null;vJefe();}}]);}
+      if([...sel].some(id=>P.ult[id]&&P.ult[id].firmado_en)&&!motivo.trim()){toast(ERR.FALTA_MOTIVO_CAMBIO);return false;}
+      const n=await rpc("cal_p_enviar",{p_tok:S.tok,p_anio:A.anio,p_trab:[...sel],p_motivo:motivo.trim()||null});toast("Enviado a "+n+(n===1?" trabajador":" trabajadores"));A.sel=null;vJefe();}}]);}
 
 /* días de partida de una persona: su horario de cada día de la semana + los festivos, puentes y cierres de su equipo */
 function partida(w,fab){const hs=horasSemana(w.horario),m={},eq=(w.equipos||[])[0]||"Semana",F={};

@@ -159,3 +159,56 @@ test('jefe: enviar al delegado hace el PDF de la propuesta, lo guarda como prueb
   expect(llamadas.some(x => x[0] === 'cal_tramite_confirmar' && x[1].p_id === 'x9')).toBe(true);
   expect(err).toEqual([]);
 });
+
+// Cambio de un calendario ya firmado (26/12/2026): p. ej. viene a trabajar un día de vacaciones por una urgencia.
+const CAMBIO = Object.assign({}, DATOS, {
+  vac: [{ desde: '2027-01-08', hasta: '2027-01-08', nota: null }],
+  cambia: { id: 'f1', codigo: 'AB12CD34EF56AB78', firmado_en: '2026-12-20T10:15:00Z', horas: 14 },
+  motivo: 'Vino a trabajar el 5 por una urgencia; ese día de vacaciones lo disfruta el 8',
+  cambios: [{ fecha: '2027-01-05', antes: 'Vacaciones', ahora: 'Trabaja 7 h' }, { fecha: '2027-01-08', antes: 'Trabaja 7 h', ahora: 'Vacaciones' }] });
+
+test('jefe: a quien ya firmó se le manda el cambio con el motivo (obligatorio)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const L = Object.assign({}, LISTA, { horas: [{ trabajador: 't1', horas: 14, dias: 2, marcados: 3, cambiado: '2026-12-22T10:00:00Z' }],
+    firmas: [{ id: 'f1', trabajador: 't1', anio: 2027, enviado: '2026-12-18T09:00:00Z', firmado_en: '2026-12-20T10:15:00Z', conforme: true }] });
+  const { err, llamadas } = await abre(page, JEFA, { cal_p_lista: L, cal_tramites: { pasos: [{ id: 'i1', paso: 'informe', fecha: '2026-12-17', resultado: 'conforme' }] }, cal_p_enviar: 1 });
+  await expect(page.locator('.pfila')).toContainText('Cambiado después de firmar');
+  await page.getByRole('button', { name: 'Enviar a firmar…' }).click();          // sale sola: ha cambiado después de firmar
+  const d = page.locator('.dlg');
+  await expect(d).toContainText('cambia lo firmado');
+  await expect(d.locator('.aviso-legal')).toContainText('Cambio en tu calendario');
+  expect(await desbordes(page)).toEqual([]);
+  await d.locator('.btn', { hasText: 'Enviar' }).click();
+  await expect(page.locator('.toast').last()).toContainText('escribe por qué cambia');
+  expect(llamadas.filter(x => x[0] === 'cal_p_enviar').length).toBe(0);
+  await d.getByLabel('Por qué cambia').fill(CAMBIO.motivo);
+  await d.locator('.btn', { hasText: 'Enviar' }).click();
+  await expect.poll(() => llamadas.filter(x => x[0] === 'cal_p_enviar').length).toBe(1);
+  expect(llamadas.find(x => x[0] === 'cal_p_enviar')[1]).toMatchObject({ p_anio: 2027, p_trab: ['t1'], p_motivo: CAMBIO.motivo });
+  expect(err).toEqual([]);
+});
+
+test('trabajador: el cambio dice qué días cambian y por qué, se firma igual y el PDF lo lleva', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const F = { id: 'f2', anio: 2027, equipo: 'Persona', datos: CAMBIO, enviado: '2026-12-22T09:00:00Z', enviado_por: 'Jefa Inventada', firmado_en: null,
+    codigo: 'CD34CD34EF56AB78', huella: 'c'.repeat(64), mio: true, eventos: [{ cuando: '2026-12-22T09:00:00Z', que: 'enviado', quien: 'Jefa Inventada' }] };
+  const { err } = await abre(page, ANA, { cal_mios: [{ id: 'f2', anio: 2027, firmado_en: null }], cal_ver: F });
+  await expect(page.locator('h2').first()).toHaveText('Cambio en tu calendario 2027');
+  const c = page.locator('.cambios');
+  await expect(c).toContainText('AB12-CD34-EF56-AB78');
+  await expect(c).toContainText('Motivo: ' + CAMBIO.motivo);
+  await expect(c.locator('.linea')).toHaveCount(2);
+  await expect(c.locator('.linea').first()).toContainText('Vacaciones→Trabaja 7 h');
+  await expect(page.getByRole('button', { name: 'Firmar y enviar' })).toBeVisible();
+  expect(await desbordes(page)).toEqual([]);
+  // el PDF (del jefe o de la copia firmada) lleva los cambios y el código del firmado
+  const p2 = await page.context().newPage();
+  const F2 = Object.assign({}, F, { firmado_en: '2026-12-23T08:00:00Z', conforme: true, firma: null, huella_firma: 'd'.repeat(64) });
+  await abre(p2, ANA, { cal_mios: [{ id: 'f2', anio: 2027, firmado_en: F2.firmado_en, conforme: true }], cal_ver: F2, cal_copia: null });
+  const [dl] = await Promise.all([p2.waitForEvent('download'), p2.getByRole('button', { name: 'Descargar mi copia (PDF)' }).click()]);
+  const pdf = fs.readFileSync(await dl.path(), 'latin1');
+  expect(pdf).toContain('CAMBIA EL CALENDARIO FIRMADO');
+  expect(pdf).toContain('Cambia el firmado');
+  expect(pdf).toContain('Motivo:');
+  expect(err).toEqual([]);
+});

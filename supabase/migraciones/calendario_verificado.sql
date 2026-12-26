@@ -9,6 +9,9 @@
 --      si alguien cambia o quita una del medio, se nota.
 --   4) Comprobación pública con el código del PDF (sin entrar en la app).
 --   5) Pasos legales del año: consulta al delegado, su informe y la exposición en el tablón.
+--   6) Cambio de un calendario ya firmado (p. ej. viene a trabajar un día de vacaciones por una urgencia):
+--      se le manda una versión nueva que dice QUÉ cambia respecto al firmado (día a día) y POR QUÉ (motivo obligatorio).
+--      El firmado se queda como estaba; la nueva versión se firma igual y lleva el código del anterior.
 -- No se borra nada. Tablas y columnas nuevas; se rehacen cal_ver y cal_firmas_datos con más datos.
 -- =====================================================================
 
@@ -325,9 +328,60 @@ begin t := _admin(p_tok);
   perform _cal_ev(null, x.anio, 'quitado', t.id, jsonb_build_object('id', x.id, 'paso', x.paso, 'motivo', x.motivo_quitar));
 end $$;
 
+-- ---------- 6) cambio de un calendario ya firmado ----------
+-- cómo queda un día en un calendario enviado: «Vacaciones», «Trabaja 7,5 h», «Festivo», «Cierre de fábrica», «Puente» o «Libra»
+create or replace function _cal_dia_txt(d jsonb, f date) returns text
+language sql immutable set search_path = public as $$
+  select case when exists(select 1 from jsonb_array_elements(coalesce(d->'vac', '[]')) v where f between (v->>'desde')::date and (v->>'hasta')::date) then 'Vacaciones'
+    else coalesce((select case x->>'tipo'
+        when 'trabaja' then 'Trabaja ' || replace(rtrim(rtrim(to_char(coalesce((x->>'horas')::numeric, 0), 'FM9990.99'), '0'), '.'), '.', ',') || ' h'
+        when 'festivo' then 'Festivo' when 'cierre' then 'Cierre de fábrica' when 'puente' then 'Puente' else x->>'tipo' end
+      from jsonb_array_elements(coalesce(d->'dias', '[]')) x where (x->>'fecha')::date = f limit 1), 'Libra') end $$;
+
+-- enviar el calendario de cada persona (igual que antes) y, si ya había uno FIRMADO de ese año, decir qué cambia y por qué
+drop function if exists public.cal_p_enviar(uuid, integer, uuid[]);
+create or replace function public.cal_p_enviar(p_tok uuid, p_anio integer, p_trab uuid[], p_motivo text default null) returns integer
+language plpgsql security definer set search_path to 'public' as $function$
+declare t trabajadores; w trabajadores; n int := 0; d0 date := make_date(p_anio,1,1); d1 date := make_date(p_anio,12,31); nid uuid; vac jsonb; tot numeric; deb numeric; rec numeric;
+        nd jsonb; prev cal_firma; m text := left(nullif(trim(coalesce(p_motivo, '')), ''), 500);
+begin t:=_admin(p_tok);
+  for w in select * from trabajadores where id=any(p_trab) and activo loop
+    if not exists (select 1 from cal_pdia where trabajador=w.id and fecha between d0 and d1) then continue; end if;
+    vac := coalesce((select jsonb_agg(jsonb_build_object('desde',greatest(desde,d0),'hasta',least(hasta,d1),'nota',nota) order by desde)
+             from cal_vac where trabajador=w.id and not borrado and hasta>=d0 and desde<=d1),'[]');
+    tot := _cal_horas(w.id, p_anio); deb := _cal_debe(w.id, p_anio); rec := _cal_recup(w.id, p_anio);
+    nd := jsonb_build_object(
+      'modo','persona','anio',p_anio,'equipo','Persona','nombre',w.nombre,'horario',w.horario,'horas',tot,
+      'debe',deb,'recup',rec,'bolsa',case when deb is null then null else deb - tot - rec end,
+      'dias',coalesce((select jsonb_agg(jsonb_build_object('fecha',fecha,'tipo',tipo,'horas',horas,'nombre',nombre) order by fecha)
+                 from cal_pdia where trabajador=w.id and fecha between d0 and d1),'[]'),
+      'empresa',(select v from prl_config where k='empresa'),'centro',(select v from prl_config where k='centro'),'vac',vac);
+    -- ¿ya firmó un calendario de este año? Entonces esto es un cambio: motivo obligatorio y lista de días que cambian
+    select * into prev from cal_firma where trabajador=w.id and anio=p_anio and firmado_en is not null and not borrado order by firmado_en desc limit 1;
+    if found then
+      if m is null then raise exception 'FALTA_MOTIVO_CAMBIO'; end if;
+      nd := nd || jsonb_build_object('cambia', jsonb_build_object('id', prev.id, 'codigo', prev.codigo, 'firmado_en', prev.firmado_en, 'horas', prev.datos->'horas'),
+        'motivo', m,
+        'cambios', coalesce((select jsonb_agg(jsonb_build_object('fecha', f, 'antes', a, 'ahora', b) order by f)
+                     from (select g::date f, _cal_dia_txt(prev.datos, g::date) a, _cal_dia_txt(nd, g::date) b from generate_series(d0, d1, interval '1 day') g) x
+                     where a is distinct from b), '[]'));
+    end if;
+    update cal_firma set borrado=true where trabajador=w.id and anio=p_anio and firmado_en is null and not borrado;
+    insert into cal_firma(anio,equipo,trabajador,enviado_por,datos) values (p_anio,'Persona',w.id,t.id,nd) returning id into nid;
+    perform _avisar(jsonb_build_object('mensajes',jsonb_build_array(jsonb_build_object('trabajadores',array[w.id],'tag','cal-'||p_anio,
+      'titulo',case when nd ? 'cambia' then 'Cambio en tu calendario '||p_anio else 'Calendario laboral '||p_anio end,
+      'texto',case when nd ? 'cambia' then 'Mira qué cambia y fírmalo en la app.' else 'Revísalo y fírmalo en la app.' end,'url','calendario.html?f='||nid))));
+    n := n+1;
+  end loop;
+  return n;
+end $function$;
+
 -- ---------- permisos ----------
 revoke all on function _cal_cliente(), _cal_ev(uuid,int,text,uuid,jsonb), _cal_eventos(uuid), _cal_firma_json(cal_firma),
   _cal_evento_antes(), _cal_firma_antes(), _cal_firma_despues(), _cal_tramite_antes() from public, anon, authenticated;
+revoke all on function _cal_dia_txt(jsonb,date) from public, anon, authenticated;
+revoke all on function public.cal_p_enviar(uuid,integer,uuid[],text) from public;
+grant execute on function public.cal_p_enviar(uuid,integer,uuid[],text) to anon, authenticated;
 revoke all on function cal_copia(uuid,uuid), cal_comprobar(text), cal_registro_ok(uuid), cal_tramites(uuid,int), cal_tramite_guardar(uuid,jsonb),
   cal_tramite_confirmar(uuid,uuid), cal_tramite_abrir(uuid,uuid), cal_tramite_quitar(uuid,uuid,text) from public;
 grant execute on function cal_copia(uuid,uuid), cal_comprobar(text), cal_registro_ok(uuid), cal_tramites(uuid,int), cal_tramite_guardar(uuid,jsonb),
