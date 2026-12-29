@@ -266,10 +266,16 @@ function cardReparto(L){const card=el("div",{class:"card"},[el("div",{class:"hd"
       el("h4",{text:"Lo que ha repartido la app (últimos 7 días)"}),
       E.ultimos.length?el("div",null,E.ultimos.map(x=>el("div",{class:"linea",style:"cursor:default"},[el("span",{style:"flex:1",text:x.titulo+" · "+fecha(x.fecha)}),el("small",{class:"hint",style:"margin:0",text:x.detalle.replace("Automático: ","→ ")})]))):el("p",{class:"hint",text:"Todavía no ha tenido que repartir nada."})]));}).catch(e=>{card.lastChild.textContent=e.message;});
   return card;}
-async function codigoAlta(w){dlg(w.tiene_pin?"¿Darle un código nuevo a "+w.nombre+"?":"Código de alta de "+w.nombre,el("p",{class:"hint",text:w.tiene_pin?"Su PIN actual deja de valer y se cierra su sesión. Entrará con el código y pondrá un PIN nuevo.":"Se genera un código de 6 números que vale 7 días y una sola vez."}),[{t:"Cancelar",cls:"sec"},{t:"Generar",fn:async()=>{
-  try{const r=await rpc("trabajador_codigo_alta",{p_tok:S.tok,p_trab:w.id});w.tiene_pin=false;TRAB=null;
-    dlg("Código de alta",el("div",null,[el("p",{class:"hint",text:"Dáselo a "+r.nombre+" en persona o por mensaje privado. Vale hasta el "+fCorta(String(r.hasta).slice(0,10))+" y una sola vez."}),el("div",{style:"font-size:40px;font-weight:700;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums;margin:10px 0",text:r.codigo}),el("p",{class:"hint",text:"Al entrar en la app toca su nombre, escribe este código y luego inventa su PIN."})]),[{t:"Hecho"}]);}
-  catch(e){toast(e.message);}}}]);}
+/* código de un solo uso para dar de alta un móvil. «quitar»: móvil perdido o PIN olvidado (apaga sus móviles y borra su PIN) */
+async function codigoAlta(w){const pide=quitar=>async()=>{
+  try{const r=await rpc("movil_codigo",{p_tok:S.tok,p_trab:w.id,p_quitar:quitar});if(quitar)w.tiene_pin=false;TRAB=null;
+    dlg("Código para "+r.nombre,el("div",null,[el("p",{class:"hint",text:"Dáselo en persona o por mensaje privado. Vale hasta el "+fCorta(String(r.hasta).slice(0,10))+" y una sola vez."}),el("div",{class:"cod-movil",style:"font-size:30px;font-weight:700;letter-spacing:.08em;text-align:center;margin:10px 0",text:r.codigo}),el("p",{class:"hint",text:"En su móvil: abre la app, toca «Tengo un código del jefe», lo escribe y "+(w.tiene_pin?"pone su PIN de siempre.":"inventa su PIN.")})]),[{t:"Hecho"}]);}
+  catch(e){toast(e.message);}};
+  const yo=S.yo&&w.id===S.yo.id;
+  if(!w.tiene_pin){dlg("Código de "+w.nombre,el("p",{class:"hint",text:"Se genera un código que vale 7 días y una sola vez."}),[{t:"Cancelar",cls:"sec"},{t:"Generar",fn:pide(false)}]);return;}
+  dlg("Código para "+w.nombre,el("div",null,[el("p",{class:"hint",text:"Otro móvil: entra también en un móvil nuevo con su PIN de siempre. Los que ya usa siguen valiendo."}),
+    yo?null:el("p",{class:"hint",text:"Perdido u olvidado: se apagan todos sus móviles, se cierra su sesión y pondrá un PIN nuevo."})]),
+    [{t:"Cancelar",cls:"sec"},{t:"Otro móvil",fn:pide(false)}].concat(yo?[]:[{t:"Perdido u olvidado",cls:"bad",fn:pide(true)}]));}
 async function formTrab(w0,re){const w=Object.assign({equipos:["Semana"],rol:"operario",activo:true},JSON.parse(JSON.stringify(w0)));let reset=false;const ed=editorHorario(w.horario);
   /* responsable de hornos: a qué operarios de hornos puede asignar OT (solo admin) */
   const TODOS=await trabajadores().catch(()=>[]);const RL=await rpc("resp_hornos_admin",{p_tok:S.tok}).catch(()=>[]);
@@ -285,8 +291,8 @@ async function formTrab(w0,re){const w=Object.assign({equipos:["Semana"],rol:"op
     fld("Horario de cada día",ed),
     fld("Papel",sel([["operario","Operario"],["admin","Administrador"]],w.rol,v=>w.rol=v)),
     el("label",{style:"display:flex;gap:8px;align-items:center;margin:0 0 8px"},[el("input",{type:"checkbox",checked:w.activo,onchange:e=>w.activo=e.target.checked}),"En activo"]),
-    w.id?el("div",{style:"display:flex;flex-direction:column;gap:6px;margin:4px 0 0"},[el("button",{type:"button",class:"btn sec",text:w.tiene_pin?"Ha olvidado el PIN: darle un código nuevo":"Darle el código de alta",onclick:()=>codigoAlta(w)}),
-      el("p",{class:"hint",style:"margin:0",text:w.tiene_pin?"El PIN actual deja de valer y tendrá que entrar con el código.":"Sin el código nadie puede entrar con su nombre. Vale 7 días y una sola vez."})]):el("p",{class:"hint",text:"Al guardarlo, vuelve a abrir su ficha y dale el código de alta."}),
+    w.id?el("div",{style:"display:flex;flex-direction:column;gap:6px;margin:4px 0 0"},[el("button",{type:"button",class:"btn sec",text:w.tiene_pin?"Otro móvil, móvil perdido o PIN olvidado":"Darle el código de alta",onclick:()=>codigoAlta(w)}),
+      el("p",{class:"hint",style:"margin:0",text:w.tiene_pin?"Le das un código de un solo uso para entrar en ese móvil.":"Sin el código nadie puede entrar con su nombre. Vale 7 días y una sola vez."})]):el("p",{class:"hint",text:"Al guardarlo, vuelve a abrir su ficha y dale el código de alta."}),
     w.id&&!w0.activo?el("div",{class:"baja",style:"margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"},[
       el("p",{class:"hint",style:"margin:0 0 6px",text:w0.archivado?"Está archivado: no sale en la lista de compañeros.":"Ya no trabaja. Puedes quitarlo de la lista."}),
       w0.archivado?el("button",{type:"button",class:"btn sec",text:"Sacar de archivados",onclick:async()=>{try{await rpc("trabajador_archivar",{p_tok:S.tok,p_id:w.id,p_archivar:false});toast("Vuelve a salir en la lista");TRAB=null;cierraDlgs();re();}catch(e){toast(e.message);}}})

@@ -64,36 +64,11 @@ function hablar(btn, texto){
 function pararVoz(){ if(hablando && 'speechSynthesis' in window){ speechSynthesis.cancel(); hablando=false; } }
 
 // ====== Login ======
-async function pantallaLogin(){
+// Se entra siempre desde Limpieza (llave del móvil + PIN) y al terminar se vuelve aquí, al mismo enlace.
+function pantallaLogin(){
   pararVoz();
-  view(barra('Toolbox HSE') + `<div class="wrap"><div class="card"><b>¿Quién eres?</b><div class="muted small">Entra con el mismo PIN de la app de limpieza.</div></div><div id="ll" class="empty"><span class="spin dk"></span></div></div>`);
-  try{
-    const l = await rpc('lista_trabajadores');
-    $('#ll').outerHTML = `<div class="login-list">${l.map(w=>`<button class="who ${w.rol==='admin'?'admin':''}" data-id="${esc(w.id)}" data-n="${esc(w.nombre)}">${esc(w.nombre)}</button>`).join('')}</div>`;
-    document.querySelectorAll('.who').forEach(b=>b.onclick=()=>pantallaPin(b.dataset.id, b.dataset.n));
-  }catch(e){ $('#ll').innerHTML = `<p>${esc(e.message)}</p><button class="btn sec" onclick="pantallaLogin()">Reintentar</button>`; }
-}
-function pantallaPin(id, nombre){
-  let pin='';
-  view(barra(nombre, `<button class="ib" id="bk">‹</button>`) + `<div class="wrap"><div class="card" style="text-align:center"><b>Escribe tu PIN</b><div class="pin-dots" id="dots"></div><div id="perr" class="small" style="color:var(--bad);min-height:20px"></div>
-    <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok" style="background:var(--navy);color:#fff">✓</button></div></div></div>`);
-  $('#bk').onclick=pantallaLogin;
-  const pinta=()=>{ $('#dots').innerHTML = Array.from({length:Math.max(4,pin.length)},(_,i)=>`<i class="${i<pin.length?'f':''}"></i>`).join(''); };
-  pinta();
-  const enviar = async ()=>{
-    if(pin.length<4) return;
-    $('#perr').textContent='';
-    try{
-      const r = await rpc('entrar',{p_id:id, p_pin:pin});
-      if(r.error){ pin=''; pinta(); $('#perr').textContent = ERR[r.error]||r.error; return; }
-      S.tok=r.token; S.yo=r.yo; ls.set('limp.tok', r.token); ls.set('limp.yo', JSON.stringify(r.yo)); inicio();
-    }catch(e){ pin=''; pinta(); $('#perr').textContent=e.message; }
-  };
-  document.querySelectorAll('.pad button').forEach(b=>b.onclick=()=>{
-    const k=b.dataset.k;
-    if(k==='del') pin=pin.slice(0,-1); else if(k==='ok') return enviar(); else if(pin.length<8) pin+=k;
-    pinta();
-  });
+  view(barra('Toolbox HSE') + `<div class="wrap"><div class="card"><b>Tienes que entrar</b><div class="muted small">Se entra con tu PIN en la app de Limpieza y después vuelves aquí.</div><br><button class="btn" id="irEntrar">Entrar con mi PIN</button></div></div>`);
+  $('#irEntrar').onclick=()=>{ location.href='limpieza.html?volver='+encodeURIComponent('toolbox.html'+location.search); };
 }
 async function salir(silencioso){
   const t=S.tok; S.tok=null; S.yo=null; ls.set('limp.tok', null); ls.set('limp.yo', null);

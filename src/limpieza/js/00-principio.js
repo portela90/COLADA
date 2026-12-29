@@ -87,21 +87,45 @@ function inp(v,on,a){const i=el("input",Object.assign({value:v==null?"":v},a||{}
 function area(v,on){const i=el("textarea",{rows:3});i.value=v||"";i.oninput=()=>on(i.value);return i;}
 function sel(ops,v,on){const s=el("select",null,ops.map(([k,t])=>el("option",{value:k,text:t})));s.value=v==null?"":v;s.onchange=()=>on(s.value);return s;}
 
-/* ---------- entrar ---------- */
-async function vEntrar(v){v.appendChild(el("p",{class:"hint",style:"font-size:16px;margin:8px 0 14px",text:"¿Quién eres? Toca tu nombre."}));
-  const box=el("div",{class:"names"},el("div",{class:"empty",text:"Cargando…"}));v.appendChild(box);
-  try{const L=await rpc("lista_trabajadores");box.textContent="";L.forEach(w=>box.appendChild(el("button",{text:w.nombre,onclick:()=>pinPad(w)})));}
-  catch(e){box.textContent="";box.appendChild(el("div",{class:"empty",text:"No se puede conectar. Revisa la conexión. ("+e.message+")"}));}}
-function pinPad(w){let pin="",pin1=null,alta=null;const nuevo=!w.tiene_pin;const msg=el("p",{class:"hint",style:"text-align:center;font-size:15px"});const dots=el("div",{class:"dots"});
-  const fase=()=>nuevo&&alta==null?"codigo":"pin";
-  const pintaDots=()=>{dots.textContent="";const n=fase()==="codigo"?6:Math.max(4,pin.length);for(let i=0;i<n;i++)dots.appendChild(el("span",{class:i<pin.length?"on":""}));
-    msg.textContent=!nuevo?"Pon tu PIN":fase()==="codigo"?"Es tu primera vez: escribe el código de alta de 6 números que te da el jefe":pin1==null?"Ahora inventa tu PIN de 4 números":"Repite el PIN para confirmarlo";};
+/* ---------- entrar ----------
+   Cada móvil dado de alta guarda una llave por persona («limp.moviles»); se entra con esa llave + el PIN (movil_entrar).
+   Un móvil nuevo se da de alta con un código de un solo uso del jefe (movil_alta). Quien ya tiene la sesión abierta
+   lo da de alta sin hacer nada (apuntaMovil). La lista de nombres antigua sale mientras la base de datos la permita. */
+Object.assign(ERR,{MOVIL:"Este móvil ya no está dado de alta. Pide un código al jefe.",MOVIL_BLOQUEADO:"Demasiados intentos: este móvil ha quedado bloqueado. Pide un código al jefe.",NO_A_TI_MISMO:"No puedes quitarte el acceso a ti mismo"});
+const moviles=()=>{try{const L=JSON.parse(ls.get("limp.moviles")||"[]");return Array.isArray(L)?L:[];}catch(e){return [];}};
+const quitaMovil=trab=>ls.set("limp.moviles",JSON.stringify(moviles().filter(m=>m.trab!==trab)));
+function guardaMovil(yo,r){if(!yo||!r||!r.movil||!r.llave)return;quitaMovil(yo.id);ls.set("limp.moviles",JSON.stringify(moviles().concat([{trab:yo.id,nombre:yo.nombre,movil:r.movil,llave:r.llave}])));}
+async function apuntaMovil(){const yo=S.yo;if(!S.tok||!yo||moviles().some(m=>m.trab===yo.id))return;
+  try{guardaMovil(yo,await rpc("movil_apuntar",{p_tok:S.tok}));}catch(e){}}
+/* Toolbox manda aquí a entrar y después se vuelve a donde estaba (solo a toolbox.html) */
+const VOLVER=(()=>{try{const u=new URLSearchParams(location.search).get("volver")||"";return /^toolbox\.html(\?[\w=&.-]*)?$/.test(u)?u:null;}catch(e){return null;}})();
+async function yaDentro(r){S.tok=r.token;S.yo=r.yo;ls.set("limp.tok",r.token);ls.set("limp.yo",JSON.stringify(r.yo));guardaMovil(r.yo,r);await apuntaMovil();
+  if(VOLVER){location.href=VOLVER;return;}S.tab="hoy";S.fecha=hoyISO();pinta();pushSync();}
+async function vEntrar(v){const M=moviles();
+  v.appendChild(el("p",{class:"hint",style:"font-size:16px;margin:8px 0 14px",text:M.length?"¿Quién eres? Toca tu nombre.":"Para entrar en este móvil necesitas un código del jefe."}));
+  if(M.length)v.appendChild(el("div",{class:"names"},M.map(m=>el("button",{text:m.nombre,onclick:()=>pinPad({id:m.trab,nombre:m.nombre,mov:m})}))));
+  v.appendChild(el("button",{type:"button",class:"btn sec",style:"width:100%;margin:14px 0",text:"Tengo un código del jefe",onclick:pideCodigo}));
+  const box=el("div");v.appendChild(box);
+  try{const L=(await rpc("lista_trabajadores")).filter(w=>w.tiene_pin&&!M.some(m=>m.trab===w.id));if(!L.length)return;
+    box.appendChild(el("p",{class:"hint",style:"font-size:16px;margin:8px 0 14px",text:M.length?"¿No sale tu nombre arriba? Tócalo aquí.":"Si ya tenías PIN, toca tu nombre."}));
+    box.appendChild(el("div",{class:"names"},L.map(w=>el("button",{text:w.nombre,onclick:()=>pinPad(w)}))));}
+  catch(e){if(!/permission denied/i.test(e.message))box.appendChild(el("div",{class:"empty",text:"No se puede conectar. Revisa la conexión. ("+e.message+")"}));}}
+function pideCodigo(){let c="";const i=inp("",v=>c=v,{type:"text",autocomplete:"off",autocapitalize:"characters",spellcheck:"false",maxlength:"14",placeholder:"ABCDE-23456",style:"font-size:22px;letter-spacing:.1em;text-align:center"});
+  dlg("Código del jefe",el("div",null,fld("Escribe el código que te ha dado",i)),[{t:"Cancelar",cls:"sec"},{t:"Seguir",fn:async()=>{
+    try{const r=await rpc("movil_codigo_ver",{p_codigo:c});pinPad({nombre:r.nombre,tiene_pin:r.tiene_pin,codigo:c});}catch(e){toast(e.message);return false;}}}]);}
+/* w.mov: con la llave de este móvil · w.codigo: alta de este móvil · si no: la entrada antigua */
+function pinPad(w){let pin="",pin1=null,ocupado=false;const nuevo=!!w.codigo&&!w.tiene_pin;const msg=el("p",{class:"hint",style:"text-align:center;font-size:15px"});const dots=el("div",{class:"dots"});
+  const pintaDots=()=>{dots.textContent="";for(let i=0;i<4;i++)dots.appendChild(el("span",{class:i<pin.length?"on":""}));
+    msg.textContent=!nuevo?"Pon tu PIN":pin1==null?"Inventa tu PIN de 4 números":"Repite el PIN para confirmarlo";};
   const pad=el("div",{class:"pad"});let cerrar;
-  const listo=async()=>{if(fase()==="codigo"){if(pin.length!==6){toast("El código tiene 6 números");return;}alta=pin;pin="";pintaDots();return;}
-    if(pin.length<4)return;if(nuevo&&pin1==null){pin1=pin;pin="";pintaDots();return;}if(nuevo&&pin!==pin1){toast("No coinciden, vuelve a empezar");pin1=null;pin="";pintaDots();return;}
-    try{const r=await (nuevo?rpc("entrar_alta",{p_id:w.id,p_alta:alta,p_pin:pin}):rpc("entrar",{p_id:w.id,p_pin:pin}));S.tok=r.token;S.yo=r.yo;ls.set("limp.tok",r.token);ls.set("limp.yo",JSON.stringify(r.yo));cerrar();S.tab="hoy";S.fecha=hoyISO();pinta();pushSync();}
-    catch(e){toast(e.message);pin="";if(nuevo){pin1=null;if(e.message===ERR.CODIGO_MAL||e.message===ERR.FALTA_ALTA)alta=null;}pintaDots();}};
-  ["1","2","3","4","5","6","7","8","9","⌫","0","✓"].forEach(k=>pad.appendChild(el("button",{text:k,"aria-label":k==="⌫"?"Borrar":k==="✓"?"Entrar":k,onclick:()=>{if(k==="⌫")pin=pin.slice(0,-1);else if(k==="✓"){listo();return;}else if(pin.length<8)pin+=k;pintaDots();if(fase()==="codigo"&&pin.length===6)listo();else if(pin.length===4&&!nuevo)listo();}})));
+  const listo=async()=>{if(pin.length<4||ocupado)return;if(nuevo&&pin1==null){pin1=pin;pin="";pintaDots();return;}if(nuevo&&pin!==pin1){toast("No coinciden, vuelve a empezar");pin1=null;pin="";pintaDots();return;}
+    ocupado=true;
+    try{const r=await (w.codigo?rpc("movil_alta",{p_codigo:w.codigo,p_pin:pin}):w.mov?rpc("movil_entrar",{p_movil:w.mov.movil,p_llave:w.mov.llave,p_pin:pin}):rpc("entrar",{p_id:w.id,p_pin:pin}));cerrar();await yaDentro(r);}
+    catch(e){toast(e.message);pin="";pin1=null;
+      if(w.mov&&(e.message===ERR.MOVIL||e.message===ERR.MOVIL_BLOQUEADO)){quitaMovil(w.mov.trab);cerrar();pinta();}
+      else if(w.codigo&&e.message===ERR.CODIGO_MAL)cerrar();else pintaDots();}
+    finally{ocupado=false;}};
+  ["1","2","3","4","5","6","7","8","9","⌫","0","✓"].forEach(k=>pad.appendChild(el("button",{text:k,"aria-label":k==="⌫"?"Borrar":k==="✓"?"Entrar":k,onclick:()=>{if(ocupado)return;if(k==="⌫")pin=pin.slice(0,-1);else if(k==="✓"){listo();return;}else if(pin.length<4)pin+=k;pintaDots();if(k!=="⌫"&&pin.length===4)listo();}})));
   pintaDots();cerrar=dlg(w.nombre,el("div",null,[msg,dots,pad]),[{t:"Cancelar",cls:"sec"}]);}
 
 /* visor de fotos dentro de la app (los móviles no dejan abrir la foto en otra pestaña) */
